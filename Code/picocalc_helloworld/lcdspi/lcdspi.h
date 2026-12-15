@@ -124,6 +124,8 @@ extern void lcd_print_string(char* s);
 extern void lcd_spi_init();
 extern void lcd_init();
 extern void lcd_clear();
+extern void lcd_set_cursor(int col, int row);
+extern void lcd_set_colors(int fg, int bg);
 extern void reset_controller(void);
 extern void pin_set_bit(int pin, unsigned int offset);
 

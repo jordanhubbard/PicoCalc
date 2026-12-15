@@ -438,6 +438,27 @@ void lcd_print_string(char *s) {
 ///////=----------------------------------------===//////
 void lcd_clear() {
     draw_rect_spi(0, 0, hres - 1, vres - 1, BLACK);
+    current_x = 0;
+    current_y = 0;
+}
+
+void lcd_set_cursor(int col, int row) {
+    if (gui_font_width <= 0 || gui_font_height <= 0) {
+        return;
+    }
+    if (col < 0) {
+        col = 0;
+    }
+    if (row < 0) {
+        row = 0;
+    }
+    current_x = (short)(col * gui_font_width);
+    current_y = (short)(row * gui_font_height);
+}
+
+void lcd_set_colors(int fg, int bg) {
+    gui_fcolour = fg;
+    gui_bcolour = bg;
 }
 
 void lcd_putc(uint8_t devn, uint8_t c) {
