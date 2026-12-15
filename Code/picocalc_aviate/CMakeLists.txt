@@ -1,0 +1,55 @@
+cmake_minimum_required(VERSION 3.13)
+
+include(${CMAKE_CURRENT_LIST_DIR}/../picocalc_helloworld/pico_sdk_import.cmake)
+
+if (NOT PICO_BOARD)
+    set(PICO_BOARD pico)
+endif()
+
+project(picocalc_aviate C CXX ASM)
+set(CMAKE_C_STANDARD 11)
+
+pico_sdk_init()
+
+set(AVIATE_SOURCES
+    src/main_pico.c
+    src/e6b.c
+    src/acp.c
+    src/plan.c
+    src/fat.c
+    src/ui.c
+    src/sd_spi.c
+    src/demo_pack.c
+)
+
+add_subdirectory(${CMAKE_CURRENT_LIST_DIR}/../picocalc_helloworld/i2ckbd i2ckbd)
+add_subdirectory(${CMAKE_CURRENT_LIST_DIR}/../picocalc_helloworld/lcdspi lcdspi)
+
+# picocalc_aviate.uf2 is a normal image for the BOOTSEL drive.
+# picocalc_aviate_sd.bin is linked at flash+200KB for the SD boot menu,
+# which copies /firmware/*.bin to that offset and jumps to it.
+function(aviate_executable name)
+    add_executable(${name} ${AVIATE_SOURCES})
+    target_include_directories(${name} PRIVATE
+        ${CMAKE_CURRENT_LIST_DIR}/include
+        ${CMAKE_CURRENT_LIST_DIR}/../picocalc_helloworld/i2ckbd
+        ${CMAKE_CURRENT_LIST_DIR}/../picocalc_helloworld/lcdspi
+    )
+    target_link_libraries(${name}
+        pico_stdlib
+        hardware_spi
+        hardware_i2c
+        hardware_gpio
+        hardware_clocks
+        i2ckbd
+        lcdspi
+    )
+    pico_enable_stdio_usb(${name} 0)
+    pico_enable_stdio_uart(${name} 1)
+    pico_add_extra_outputs(${name})
+endfunction()
+
+aviate_executable(picocalc_aviate)
+aviate_executable(picocalc_aviate_sd)
+pico_set_linker_script(picocalc_aviate_sd
+    ${CMAKE_CURRENT_LIST_DIR}/../pico_multi_booter/memmap_default_rp2040.ld)

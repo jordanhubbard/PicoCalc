@@ -1,0 +1,6 @@
+build/
+aviate
+test_aviate
+src/demo_pack.c
+aircraft/*.acp
+image/
