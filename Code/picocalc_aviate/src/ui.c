@@ -32,6 +32,8 @@ typedef struct {
     int pack_i;
     int configured_pack;
     const av_io *io;
+    const wb_profile *wb_profiles;
+    int n_wb_profiles;
 
     int page;
     int sub;
@@ -868,6 +870,7 @@ static void paint_home(av_screen *s) {
     line(s, 3, AV_STYLE_NORM, "1  E6B flight computer");
     line(s, 4, AV_STYLE_NORM, "2  Aircraft performance");
     line(s, 5, AV_STYLE_NORM, "3  Flight plan");
+    line(s, 6, AV_STYLE_NORM, "4  Weight & balance");
     if (p) {
         line(s, 7, AV_STYLE_NORM, "Aircraft %s", p->ident);
         line(s, 8, AV_STYLE_NORM, "%s", p->name);
@@ -920,7 +923,7 @@ static void paint(av_screen *s) {
     blank(s);
     if (A.page == PAGE_HOME) {
         snprintf(title, sizeof(title), "AVIATE");
-        help = "1 2 3 or F1-F3   Q quit";
+        help = "1 2 3 4 or F1-F3   Q quit";
         paint_home(s);
     } else if (A.page == PAGE_E6B) {
         snprintf(title, sizeof(title), "E6B  %-8s              %d/%d", e6b_name(A.sub), A.sub + 1,
@@ -1206,6 +1209,10 @@ static int handle(int key) {
     if (A.page == PAGE_HOME && (key == 'Q' || key == AV_KEY_ESC)) {
         return 1;
     }
+    if (A.page == PAGE_HOME && key == '4') {
+        wb_ui_run(A.wb_profiles, A.n_wb_profiles, A.io);
+        return 0;
+    }
     if (key == AV_KEY_ESC) {
         abandon_edit();
         if (A.page == PAGE_PLAN && A.sub == L_EDIT) {
@@ -1398,15 +1405,18 @@ static void init_models(void) {
     A.calc_fresh = 1;
 }
 
-void av_ui_run(const acp_pack *packs, int npacks, const av_io *io) {
+void av_ui_run(const acp_pack *packs, int npacks, const wb_profile *profiles, int nprofiles,
+               const av_io *io) {
     init_models();
     A.configured_pack = -1;
     A.packs = packs;
     A.npacks = npacks;
     A.io = io;
+    A.wb_profiles = profiles;
+    A.n_wb_profiles = nprofiles;
     enter_page(PAGE_E6B, E_WIND);
     for (;;) {
-        av_screen screen;
+        static av_screen screen;
         int key;
 
         recompute();

@@ -22,6 +22,8 @@ set(AVIATE_SOURCES
     src/plan.c
     src/fat.c
     src/ui.c
+    src/wb.c
+    src/wb_ui.c
     src/sd_spi.c
     src/demo_pack.c
 )
@@ -34,6 +36,8 @@ add_subdirectory(${AVIATE_PICOCALC_PATH}/picocalc_helloworld/lcdspi lcdspi)
 # which copies /firmware/*.bin to that offset and jumps to it.
 function(aviate_executable name)
     add_executable(${name} ${AVIATE_SOURCES})
+    # Use the complete 4 KB RP2040 scratch bank for the main stack.
+    target_compile_definitions(${name} PRIVATE PICO_STACK_SIZE=0x1000)
     target_include_directories(${name} PRIVATE
         ${CMAKE_CURRENT_LIST_DIR}/include
         ${AVIATE_PICOCALC_PATH}/picocalc_helloworld/i2ckbd

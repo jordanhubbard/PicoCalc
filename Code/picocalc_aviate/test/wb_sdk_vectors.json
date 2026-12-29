@@ -1,0 +1,841 @@
+{
+  "source_repository": "https://github.com/jordanhubbard/Aviation",
+  "source_revision": "107c182c569838db2c36483983e85da43351b831",
+  "source_path": "components/legacy-project-wrapper/implementation/packages/shared-sdk/python/aviation/weight_balance_path.py",
+  "cases": [
+    {
+      "name": "normal-two-tank-mission",
+      "profile": {
+        "schema": "aviate/wb@1",
+        "registration": "DEMO",
+        "name": "Synthetic loading example",
+        "basis": "Synthetic test data. Not an aircraft.",
+        "empty_weight_lb": 1500,
+        "empty_moment_lb_in": 60000,
+        "weight_limits": {
+          "ramp_lb": 2400,
+          "takeoff_lb": 2400,
+          "landing_lb": 2400,
+          "not_applicable": {
+            "zero_fuel_lb": "Synthetic example has no separate zero-fuel limit"
+          }
+        },
+        "minimum_crew": 1,
+        "stations": [
+          {
+            "station_id": "pilot",
+            "name": "Pilot",
+            "kind": "occupant",
+            "arm_in": 37,
+            "maximum_weight_lb": 300,
+            "crew": true,
+            "required": true
+          },
+          {
+            "station_id": "copilot",
+            "name": "Front passenger",
+            "kind": "occupant",
+            "arm_in": 37,
+            "maximum_weight_lb": 300
+          },
+          {
+            "station_id": "rear",
+            "name": "Rear passenger",
+            "kind": "occupant",
+            "arm_in": 73,
+            "maximum_weight_lb": 300
+          },
+          {
+            "station_id": "bag",
+            "name": "Baggage",
+            "kind": "baggage",
+            "arm_in": 95,
+            "maximum_weight_lb": 120
+          }
+        ],
+        "fuel_tanks": [
+          {
+            "tank_id": "left",
+            "name": "Left tank",
+            "usable_capacity_gal": 20,
+            "density_lb_per_gal": 6,
+            "arm_in": 48
+          },
+          {
+            "tank_id": "right",
+            "name": "Right tank",
+            "usable_capacity_gal": 20,
+            "density_lb_per_gal": 6,
+            "arm_in": 48
+          }
+        ],
+        "envelope": [
+          {
+            "weight_lb": 1500,
+            "forward_in": 35,
+            "aft_in": 47.5
+          },
+          {
+            "weight_lb": 1950,
+            "forward_in": 35,
+            "aft_in": 47.5
+          },
+          {
+            "weight_lb": 2400,
+            "forward_in": 41,
+            "aft_in": 47.5
+          }
+        ],
+        "fuel_loading_rules": [
+          {
+            "name": "Left / right imbalance",
+            "tank_ids": [
+              "left",
+              "right"
+            ],
+            "maximum_imbalance_gal": 5
+          }
+        ]
+      },
+      "inputs": [
+        180,
+        150,
+        0,
+        20,
+        20,
+        0.5,
+        5,
+        20,
+        0.5,
+        5
+      ],
+      "path_ok": true,
+      "within_limits": true,
+      "phase": [
+        {
+          "weight": 2090.0,
+          "moment": 85630.0,
+          "cg": 40.97129186602871
+        },
+        {
+          "weight": 2084.0,
+          "moment": 85342.0,
+          "cg": 40.9510556621881
+        },
+        {
+          "weight": 2024.0,
+          "moment": 82462.0,
+          "cg": 40.74209486166008
+        },
+        {
+          "weight": 1850.0,
+          "moment": 74110.0,
+          "cg": 40.05945945945946
+        }
+      ]
+    },
+    {
+      "name": "static-carried-load",
+      "profile": {
+        "schema": "aviate/wb@1",
+        "registration": "DEMO",
+        "name": "Synthetic loading example",
+        "basis": "Synthetic test data. Not an aircraft.",
+        "empty_weight_lb": 1500,
+        "empty_moment_lb_in": 60000,
+        "weight_limits": {
+          "ramp_lb": 2400,
+          "takeoff_lb": 2400,
+          "landing_lb": 2400,
+          "not_applicable": {
+            "zero_fuel_lb": "Synthetic example has no separate zero-fuel limit"
+          }
+        },
+        "minimum_crew": 1,
+        "stations": [
+          {
+            "station_id": "pilot",
+            "name": "Pilot",
+            "kind": "occupant",
+            "arm_in": 37,
+            "maximum_weight_lb": 300,
+            "crew": true,
+            "required": true
+          },
+          {
+            "station_id": "copilot",
+            "name": "Front passenger",
+            "kind": "occupant",
+            "arm_in": 37,
+            "maximum_weight_lb": 300
+          },
+          {
+            "station_id": "rear",
+            "name": "Rear passenger",
+            "kind": "occupant",
+            "arm_in": 73,
+            "maximum_weight_lb": 300
+          },
+          {
+            "station_id": "bag",
+            "name": "Baggage",
+            "kind": "baggage",
+            "arm_in": 95,
+            "maximum_weight_lb": 120
+          }
+        ],
+        "fuel_tanks": [
+          {
+            "tank_id": "left",
+            "name": "Left tank",
+            "usable_capacity_gal": 20,
+            "density_lb_per_gal": 6,
+            "arm_in": 48
+          },
+          {
+            "tank_id": "right",
+            "name": "Right tank",
+            "usable_capacity_gal": 20,
+            "density_lb_per_gal": 6,
+            "arm_in": 48
+          }
+        ],
+        "envelope": [
+          {
+            "weight_lb": 1500,
+            "forward_in": 35,
+            "aft_in": 47.5
+          },
+          {
+            "weight_lb": 1950,
+            "forward_in": 35,
+            "aft_in": 47.5
+          },
+          {
+            "weight_lb": 2400,
+            "forward_in": 41,
+            "aft_in": 47.5
+          }
+        ],
+        "fuel_loading_rules": [
+          {
+            "name": "Left / right imbalance",
+            "tank_ids": [
+              "left",
+              "right"
+            ],
+            "maximum_imbalance_gal": 5
+          }
+        ]
+      },
+      "inputs": [
+        180,
+        150,
+        0,
+        20,
+        20,
+        0,
+        0,
+        20,
+        0,
+        0
+      ],
+      "path_ok": true,
+      "within_limits": true,
+      "phase": [
+        {
+          "weight": 2090.0,
+          "moment": 85630.0,
+          "cg": 40.97129186602871
+        },
+        {
+          "weight": 2090.0,
+          "moment": 85630.0,
+          "cg": 40.97129186602871
+        },
+        {
+          "weight": 2090.0,
+          "moment": 85630.0,
+          "cg": 40.97129186602871
+        },
+        {
+          "weight": 1850.0,
+          "moment": 74110.0,
+          "cg": 40.05945945945946
+        }
+      ]
+    },
+    {
+      "name": "gross-and-station-overload",
+      "profile": {
+        "schema": "aviate/wb@1",
+        "registration": "DEMO",
+        "name": "Synthetic loading example",
+        "basis": "Synthetic test data. Not an aircraft.",
+        "empty_weight_lb": 1500,
+        "empty_moment_lb_in": 60000,
+        "weight_limits": {
+          "ramp_lb": 2400,
+          "takeoff_lb": 2400,
+          "landing_lb": 2400,
+          "not_applicable": {
+            "zero_fuel_lb": "Synthetic example has no separate zero-fuel limit"
+          }
+        },
+        "minimum_crew": 1,
+        "stations": [
+          {
+            "station_id": "pilot",
+            "name": "Pilot",
+            "kind": "occupant",
+            "arm_in": 37,
+            "maximum_weight_lb": 300,
+            "crew": true,
+            "required": true
+          },
+          {
+            "station_id": "copilot",
+            "name": "Front passenger",
+            "kind": "occupant",
+            "arm_in": 37,
+            "maximum_weight_lb": 300
+          },
+          {
+            "station_id": "rear",
+            "name": "Rear passenger",
+            "kind": "occupant",
+            "arm_in": 73,
+            "maximum_weight_lb": 300
+          },
+          {
+            "station_id": "bag",
+            "name": "Baggage",
+            "kind": "baggage",
+            "arm_in": 95,
+            "maximum_weight_lb": 120
+          }
+        ],
+        "fuel_tanks": [
+          {
+            "tank_id": "left",
+            "name": "Left tank",
+            "usable_capacity_gal": 20,
+            "density_lb_per_gal": 6,
+            "arm_in": 48
+          },
+          {
+            "tank_id": "right",
+            "name": "Right tank",
+            "usable_capacity_gal": 20,
+            "density_lb_per_gal": 6,
+            "arm_in": 48
+          }
+        ],
+        "envelope": [
+          {
+            "weight_lb": 1500,
+            "forward_in": 35,
+            "aft_in": 47.5
+          },
+          {
+            "weight_lb": 1950,
+            "forward_in": 35,
+            "aft_in": 47.5
+          },
+          {
+            "weight_lb": 2400,
+            "forward_in": 41,
+            "aft_in": 47.5
+          }
+        ],
+        "fuel_loading_rules": [
+          {
+            "name": "Left / right imbalance",
+            "tank_ids": [
+              "left",
+              "right"
+            ],
+            "maximum_imbalance_gal": 5
+          }
+        ]
+      },
+      "inputs": [
+        300,
+        300,
+        300,
+        121,
+        20,
+        0.5,
+        5,
+        20,
+        0.5,
+        5
+      ],
+      "path_ok": false,
+      "within_limits": false,
+      "phase": [
+        {
+          "weight": 2761.0,
+          "moment": 127115.0,
+          "cg": 46.03947844983701
+        },
+        {
+          "weight": 2755.0,
+          "moment": 126827.0,
+          "cg": 46.035208711433754
+        },
+        {
+          "weight": 2695.0,
+          "moment": 123947.0,
+          "cg": 45.99146567717996
+        },
+        {
+          "weight": 2521.0,
+          "moment": 115595.0,
+          "cg": 45.85283617612059
+        }
+      ]
+    },
+    {
+      "name": "tank-imbalance",
+      "profile": {
+        "schema": "aviate/wb@1",
+        "registration": "DEMO",
+        "name": "Synthetic loading example",
+        "basis": "Synthetic test data. Not an aircraft.",
+        "empty_weight_lb": 1500,
+        "empty_moment_lb_in": 60000,
+        "weight_limits": {
+          "ramp_lb": 2400,
+          "takeoff_lb": 2400,
+          "landing_lb": 2400,
+          "not_applicable": {
+            "zero_fuel_lb": "Synthetic example has no separate zero-fuel limit"
+          }
+        },
+        "minimum_crew": 1,
+        "stations": [
+          {
+            "station_id": "pilot",
+            "name": "Pilot",
+            "kind": "occupant",
+            "arm_in": 37,
+            "maximum_weight_lb": 300,
+            "crew": true,
+            "required": true
+          },
+          {
+            "station_id": "copilot",
+            "name": "Front passenger",
+            "kind": "occupant",
+            "arm_in": 37,
+            "maximum_weight_lb": 300
+          },
+          {
+            "station_id": "rear",
+            "name": "Rear passenger",
+            "kind": "occupant",
+            "arm_in": 73,
+            "maximum_weight_lb": 300
+          },
+          {
+            "station_id": "bag",
+            "name": "Baggage",
+            "kind": "baggage",
+            "arm_in": 95,
+            "maximum_weight_lb": 120
+          }
+        ],
+        "fuel_tanks": [
+          {
+            "tank_id": "left",
+            "name": "Left tank",
+            "usable_capacity_gal": 20,
+            "density_lb_per_gal": 6,
+            "arm_in": 48
+          },
+          {
+            "tank_id": "right",
+            "name": "Right tank",
+            "usable_capacity_gal": 20,
+            "density_lb_per_gal": 6,
+            "arm_in": 48
+          }
+        ],
+        "envelope": [
+          {
+            "weight_lb": 1500,
+            "forward_in": 35,
+            "aft_in": 47.5
+          },
+          {
+            "weight_lb": 1950,
+            "forward_in": 35,
+            "aft_in": 47.5
+          },
+          {
+            "weight_lb": 2400,
+            "forward_in": 41,
+            "aft_in": 47.5
+          }
+        ],
+        "fuel_loading_rules": [
+          {
+            "name": "Left / right imbalance",
+            "tank_ids": [
+              "left",
+              "right"
+            ],
+            "maximum_imbalance_gal": 5
+          }
+        ]
+      },
+      "inputs": [
+        180,
+        150,
+        0,
+        20,
+        20,
+        0.5,
+        5,
+        10,
+        0.5,
+        5
+      ],
+      "path_ok": true,
+      "within_limits": false,
+      "phase": [
+        {
+          "weight": 2030.0,
+          "moment": 82750.0,
+          "cg": 40.76354679802956
+        },
+        {
+          "weight": 2024.0,
+          "moment": 82462.0,
+          "cg": 40.74209486166008
+        },
+        {
+          "weight": 1964.0,
+          "moment": 79582.0,
+          "cg": 40.520366598778004
+        },
+        {
+          "weight": 1850.0,
+          "moment": 74110.0,
+          "cg": 40.05945945945946
+        }
+      ]
+    },
+    {
+      "name": "signed-datum-and-moment",
+      "profile": {
+        "schema": "aviate/wb@1",
+        "registration": "DEMO",
+        "name": "Synthetic loading example",
+        "basis": "Synthetic test data. Not an aircraft.",
+        "empty_weight_lb": 1500,
+        "empty_moment_lb_in": -60000,
+        "weight_limits": {
+          "ramp_lb": 2400,
+          "takeoff_lb": 2400,
+          "landing_lb": 2400,
+          "not_applicable": {
+            "zero_fuel_lb": "Synthetic example has no separate zero-fuel limit"
+          }
+        },
+        "minimum_crew": 1,
+        "stations": [
+          {
+            "station_id": "pilot",
+            "name": "Pilot",
+            "kind": "occupant",
+            "arm_in": -37,
+            "maximum_weight_lb": 300,
+            "crew": true,
+            "required": true
+          },
+          {
+            "station_id": "copilot",
+            "name": "Front passenger",
+            "kind": "occupant",
+            "arm_in": -37,
+            "maximum_weight_lb": 300
+          },
+          {
+            "station_id": "rear",
+            "name": "Rear passenger",
+            "kind": "occupant",
+            "arm_in": -73,
+            "maximum_weight_lb": 300
+          },
+          {
+            "station_id": "bag",
+            "name": "Baggage",
+            "kind": "baggage",
+            "arm_in": -95,
+            "maximum_weight_lb": 120
+          }
+        ],
+        "fuel_tanks": [
+          {
+            "tank_id": "left",
+            "name": "Left tank",
+            "usable_capacity_gal": 20,
+            "density_lb_per_gal": 6,
+            "arm_in": -48
+          },
+          {
+            "tank_id": "right",
+            "name": "Right tank",
+            "usable_capacity_gal": 20,
+            "density_lb_per_gal": 6,
+            "arm_in": -48
+          }
+        ],
+        "envelope": [
+          {
+            "weight_lb": 1500,
+            "forward_in": -47.5,
+            "aft_in": -35
+          },
+          {
+            "weight_lb": 1950,
+            "forward_in": -47.5,
+            "aft_in": -35
+          },
+          {
+            "weight_lb": 2400,
+            "forward_in": -47.5,
+            "aft_in": -41
+          }
+        ],
+        "fuel_loading_rules": [
+          {
+            "name": "Left / right imbalance",
+            "tank_ids": [
+              "left",
+              "right"
+            ],
+            "maximum_imbalance_gal": 5
+          }
+        ]
+      },
+      "inputs": [
+        180,
+        150,
+        0,
+        20,
+        20,
+        0.5,
+        5,
+        20,
+        0.5,
+        5
+      ],
+      "path_ok": true,
+      "within_limits": true,
+      "phase": [
+        {
+          "weight": 2090.0,
+          "moment": -85630.0,
+          "cg": -40.97129186602871
+        },
+        {
+          "weight": 2084.0,
+          "moment": -85342.0,
+          "cg": -40.9510556621881
+        },
+        {
+          "weight": 2024.0,
+          "moment": -82462.0,
+          "cg": -40.74209486166008
+        },
+        {
+          "weight": 1850.0,
+          "moment": -74110.0,
+          "cg": -40.05945945945946
+        }
+      ]
+    },
+    {
+      "name": "endpoints-fit-interior-cg-fails",
+      "profile": {
+        "schema": "aviate/wb@1",
+        "registration": "DEMO",
+        "name": "Synthetic loading example",
+        "basis": "Synthetic test data. Not an aircraft.",
+        "empty_weight_lb": 90,
+        "empty_moment_lb_in": 80,
+        "weight_limits": {
+          "ramp_lb": 2400,
+          "takeoff_lb": 2400,
+          "landing_lb": 2400,
+          "not_applicable": {
+            "zero_fuel_lb": "Synthetic example has no separate zero-fuel limit"
+          }
+        },
+        "minimum_crew": 1,
+        "stations": [
+          {
+            "station_id": "pilot",
+            "name": "Pilot",
+            "kind": "occupant",
+            "arm_in": 1,
+            "maximum_weight_lb": 1000,
+            "crew": true,
+            "required": true
+          }
+        ],
+        "fuel_tanks": [
+          {
+            "tank_id": "main",
+            "name": "Main",
+            "usable_capacity_gal": 100,
+            "density_lb_per_gal": 1,
+            "arm_in": 3
+          }
+        ],
+        "envelope": [
+          {
+            "weight_lb": 100,
+            "forward_in": 0,
+            "aft_in": 1
+          },
+          {
+            "weight_lb": 200,
+            "forward_in": 0,
+            "aft_in": 2
+          }
+        ],
+        "fuel_loading_rules": []
+      },
+      "inputs": [
+        10,
+        100,
+        0,
+        100
+      ],
+      "path_ok": false,
+      "within_limits": false,
+      "phase": [
+        {
+          "weight": 200.0,
+          "moment": 390.0,
+          "cg": 1.95
+        },
+        {
+          "weight": 200.0,
+          "moment": 390.0,
+          "cg": 1.95
+        },
+        {
+          "weight": 100.0,
+          "moment": 90.0,
+          "cg": 0.9
+        },
+        {
+          "weight": 100.0,
+          "moment": 90.0,
+          "cg": 0.9
+        }
+      ]
+    },
+    {
+      "name": "variable-arm-fuel-curve",
+      "profile": {
+        "schema": "aviate/wb@1",
+        "registration": "DEMO",
+        "name": "Synthetic loading example",
+        "basis": "Synthetic test data. Not an aircraft.",
+        "empty_weight_lb": 90,
+        "empty_moment_lb_in": 80,
+        "weight_limits": {
+          "ramp_lb": 2400,
+          "takeoff_lb": 2400,
+          "landing_lb": 2400,
+          "not_applicable": {
+            "zero_fuel_lb": "Synthetic example has no separate zero-fuel limit"
+          }
+        },
+        "minimum_crew": 1,
+        "stations": [
+          {
+            "station_id": "pilot",
+            "name": "Pilot",
+            "kind": "occupant",
+            "arm_in": 1,
+            "maximum_weight_lb": 1000,
+            "crew": true,
+            "required": true
+          }
+        ],
+        "fuel_tanks": [
+          {
+            "tank_id": "main",
+            "name": "Main",
+            "usable_capacity_gal": 100,
+            "density_lb_per_gal": 1,
+            "moment_curve": [
+              {
+                "usable_gallons": 0,
+                "moment_lb_in": 0
+              },
+              {
+                "usable_gallons": 50,
+                "moment_lb_in": 200
+              },
+              {
+                "usable_gallons": 100,
+                "moment_lb_in": 300
+              }
+            ]
+          }
+        ],
+        "envelope": [
+          {
+            "weight_lb": 100,
+            "forward_in": 0,
+            "aft_in": 1
+          },
+          {
+            "weight_lb": 200,
+            "forward_in": 0,
+            "aft_in": 2
+          }
+        ],
+        "fuel_loading_rules": []
+      },
+      "inputs": [
+        10,
+        100,
+        0,
+        100
+      ],
+      "path_ok": false,
+      "within_limits": false,
+      "phase": [
+        {
+          "weight": 200.0,
+          "moment": 390.0,
+          "cg": 1.95
+        },
+        {
+          "weight": 200.0,
+          "moment": 390.0,
+          "cg": 1.95
+        },
+        {
+          "weight": 100.0,
+          "moment": 90.0,
+          "cg": 0.9
+        },
+        {
+          "weight": 100.0,
+          "moment": 90.0,
+          "cg": 0.9
+        }
+      ]
+    }
+  ]
+}

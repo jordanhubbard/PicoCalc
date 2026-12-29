@@ -6,6 +6,7 @@
 #include "ui.h"
 
 #include <stdio.h>
+#include <math.h>
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
@@ -19,6 +20,9 @@ static struct termios saved_term;
 static int raw_on;
 #endif
 
+static wb_profile wb_profiles[WB_PROFILES];
+static int wb_count;
+
 static const char *style_code(int style) {
     switch (style) {
     case AV_STYLE_TITLE:
@@ -29,6 +33,12 @@ static const char *style_code(int style) {
         return "\033[30;46m";
     case AV_STYLE_DIM:
         return "\033[2m";
+    case AV_STYLE_GOOD:
+        return "\033[1;32m";
+    case AV_STYLE_WB:
+        return "\033[1;37;44m";
+    case AV_STYLE_WB_SEL:
+        return "\033[37;44m";
     default:
         return "\033[0m";
     }
@@ -165,8 +175,8 @@ static int load_file(const char *path, uint8_t **out, uint32_t *len) {
         return -1;
     }
     n = ftell(f);
-    if (n < 0 || n > ACP_MAX_BYTES) {
-        fprintf(stderr, "%s is empty or larger than %d bytes\n", path, ACP_MAX_BYTES);
+    if (n <= 0 || n > WB_MAX_BYTES) {
+        fprintf(stderr, "%s is empty or larger than %d bytes\n", path, WB_MAX_BYTES);
         fclose(f);
         return -1;
     }
@@ -297,6 +307,77 @@ static void usage(void) {
             "  aviate demo            print a synthetic worked example\n"
             "  aviate dump [file.acp] print a compact pack\n"
             "  aviate file.acp        kneeboard for that pack\n");
+    fprintf(stderr, "  aviate wb [files.WBP]   offline saved-aircraft W&B\n"
+                    "  aviate wb-calc file.WBP station-lb... ramp taxi trip...\n");
+}
+
+static int load_wb(const char *path) {
+    uint8_t *data = NULL;
+    uint32_t len;
+    char err[80];
+    int i;
+    if (wb_count >= WB_PROFILES || load_file(path, &data, &len))
+        return -1;
+    if (wb_parse(&wb_profiles[wb_count], data, len, err, sizeof(err))) {
+        fprintf(stderr, "%s: %s\n", path, err);
+        free(data);
+        return -1;
+    }
+    free(data);
+    for (i = 0; i < wb_count; i++)
+        if (!strcmp(wb_profiles[i].registration, wb_profiles[wb_count].registration)) {
+            fprintf(stderr, "duplicate saved registration\n");
+            return -1;
+        }
+    wb_count++;
+    return 0;
+}
+
+static int cmd_wb_calc(int argc, char **argv) {
+    wb_load l = {0};
+    wb_result r;
+    const wb_profile *p;
+    int i, k = 3;
+    char err[80];
+    if (argc < 3 || load_wb(argv[2]))
+        return 1;
+    p = &wb_profiles[0];
+    if (argc != 3 + p->nstations + 3 * p->ntanks) {
+        fprintf(
+            stderr,
+            "wb-calc: supply %d station weights then ramp/taxi/trip gallons for each of %d tanks\n",
+            p->nstations, p->ntanks);
+        return 1;
+    }
+    for (i = 0; i < p->nstations + 3 * p->ntanks; i++) {
+        char *end;
+        double v = strtod(argv[k++], &end);
+        if (end == argv[k - 1] || *end || !isfinite(v)) {
+            fprintf(stderr, "invalid numeric input\n");
+            return 1;
+        }
+        if (i < p->nstations)
+            l.station[i] = v;
+        else {
+            int t = (i - p->nstations) / 3, kind = (i - p->nstations) % 3;
+            if (!kind)
+                l.ramp[t] = v;
+            else if (kind == 1)
+                l.taxi[t] = v;
+            else
+                l.trip[t] = v;
+        }
+    }
+    if (wb_compute(p, &l, &r, err, sizeof(err))) {
+        fprintf(stderr, "%s\n", err);
+        return 1;
+    }
+    printf("{\"problems\":%u,\"path_ok\":%s,\"phase\":[", r.problems, r.path_ok ? "true" : "false");
+    for (i = 0; i < WB_PHASES; i++)
+        printf("%s{\"weight\":%.17g,\"moment\":%.17g,\"cg\":%.17g,\"problems\":%u}", i ? "," : "",
+               r.phase[i].weight, r.phase[i].moment, r.phase[i].cg, r.phase[i].problems);
+    printf("]}\n");
+    return 0;
 }
 
 int main(int argc, char **argv) {
@@ -305,6 +386,26 @@ int main(int argc, char **argv) {
     uint8_t *owned = NULL;
     acp_pack pack;
     char err[80];
+    int wb_mode = argc >= 2 && strcmp(argv[1], "wb") == 0;
+    int i;
+
+    if (argc >= 2 && !strcmp(argv[1], "wb-calc"))
+        return cmd_wb_calc(argc, argv);
+    if (wb_mode) {
+        if (argc > 2 + WB_PROFILES) {
+            fprintf(stderr, "at most %d W&B profiles\n", WB_PROFILES);
+            return 1;
+        }
+        for (i = 2; i < argc; i++)
+            if (load_wb(argv[i]))
+                return 1;
+    }
+    if (!wb_mode || argc == 2) {
+        const char *paths[] = {".deps/wb/N198JJ.WBP", ".deps/wb/N74628.WBP"};
+        for (i = 0; i < 2; i++)
+            if (access(paths[i], R_OK) == 0 && load_wb(paths[i]))
+                return 1;
+    }
 
     if (argc >= 2 && strcmp(argv[1], "-h") == 0) {
         usage();
@@ -319,7 +420,7 @@ int main(int argc, char **argv) {
         }
         return cmd_dump(bytes, len);
     }
-    if (argc >= 2 && strcmp(argv[1], "demo") != 0 && argv[1][0] != '-') {
+    if (argc >= 2 && !wb_mode && strcmp(argv[1], "demo") != 0 && argv[1][0] != '-') {
         if (load_file(argv[1], &owned, &len) != 0) {
             return 1;
         }
@@ -372,7 +473,10 @@ int main(int argc, char **argv) {
         io.wait_key = wait_key;
         io.aux = aux;
         io.ctx = NULL;
-        av_ui_run(&pack, 1, &io);
+        if (wb_mode)
+            wb_ui_run(wb_profiles, wb_count, &io);
+        else
+            av_ui_run(&pack, 1, wb_profiles, wb_count, &io);
         restore_tty();
     }
     free(owned);

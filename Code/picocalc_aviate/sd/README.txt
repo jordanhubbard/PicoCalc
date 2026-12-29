@@ -37,3 +37,12 @@ charts. Climb/cruise charts remain 1800 lb and ISA only. The full-oil loading
 baseline already includes unusable fuel; do not add these twice.
 Seat arms default to annotations supplied in the POH; confirm actual positions.
 See SOURCES.TXT for the 1326-to-1340 lb full-oil calculation and source history.
+SAVED-AIRCRAFT WEIGHT & BALANCE
+Press Esc, then 4 for Aircraft / Your load / Fuel / Results / CG envelope.
+Copy private N198JJ.WBP and N74628.WBP offline snapshots into AVIATE/.
+These are separate from ACP performance packs. Import them from the existing
+Aviation catalog with tools/wb_import.py; see WEIGHT_BALANCE.md in the source.
+Left/right changes page; up/down selects a field; digits replace its value.
+Enter commits and advances. Loads stay in RAM until power off.
+Enter each tank's ramp gallons, taxi burn and trip burn (excluding taxi).
+Profiles are offline snapshots. Verify current aircraft records and limits.

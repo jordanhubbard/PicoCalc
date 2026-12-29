@@ -3,6 +3,7 @@
 
 #include "acp.h"
 #include "screen.h"
+#include "wb.h"
 
 typedef struct {
     void (*paint)(void *ctx, const av_screen *screen);
@@ -13,6 +14,8 @@ typedef struct {
 } av_io;
 
 /* Blocks until the user leaves the home screen. packs may be NULL. */
-void av_ui_run(const acp_pack *packs, int npacks, const av_io *io);
+void av_ui_run(const acp_pack *packs, int npacks, const wb_profile *profiles, int nprofiles,
+               const av_io *io);
+void wb_ui_run(const wb_profile *profiles, int nprofiles, const av_io *io);
 
 #endif

@@ -1,10 +1,16 @@
 # Aviate
 
-A PicoCalc image with three functions and nothing else:
+A PicoCalc image with four functions:
 
 1. A calculator with E6B pilot functions (wind, airspeed, altitude, time and fuel, crosswind, cloud-base rule of thumb, climb).
 2. Aircraft performance from a compact pack: limits, takeoff, landing, climb, cruise, weight and balance.
 3. A flight plan of up to six legs, using that same pack for cruise TAS and fuel flow.
+4. An offline version of Aviation's saved-aircraft weight and balance workspace, with individual seats, baggage, per-tank fuel, phase results, and a graphical CG envelope.
+
+For the saved-aircraft calculator, press **Esc**, then **4**. See
+[Weight & balance](WEIGHT_BALANCE.md) for importing the separate N198JJ and
+N74628 catalog snapshots and running the terminal preview. Saved private catalog
+records are not bundled in the public source or replaced with type examples.
 
 The language model is not on the Pico. An RP2040 has 264 KB of RAM and a 320×320 screen (40×26 characters in the stock 8×12 font). `tools/poh_preprocess.py` runs on a computer, reads a POH or AFM as a PDF or as page images, and writes a few-kilobyte `ACP1` pack the device can interpolate. Every screen still says to check the current AFM. The built-in `AVEX` pack is synthetic and is not an airplane.
 
