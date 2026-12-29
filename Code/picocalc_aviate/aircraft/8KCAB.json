@@ -1,0 +1,232 @@
+{
+  "ident": "8KCAB",
+  "name": "Super Decathlon",
+  "type_reference": true,
+  "speeds_cas": true,
+  "cruise_isa": true,
+  "pilot_checked": false,
+  "note": "1800lb; dry/no wind; cruise ISA/2500rpm;  strut fairings. POM 1-2,1-4,4-3,4-5..7",
+  "limits": {
+    "vne_kt": 174,
+    "vno_kt": 139,
+    "max_takeoff_lb": 1800
+  },
+  "tables": [
+    {
+      "id": "takeoff_ground_roll_ft",
+      "rows": {
+        "kind": "pressure_alt_ft",
+        "values": [
+          0,
+          2000,
+          4000
+        ]
+      },
+      "cols": {
+        "kind": "oat_c",
+        "values": [
+          0,
+          20,
+          40
+        ]
+      },
+      "values": [
+        [
+          456,
+          508,
+          559
+        ],
+        [
+          520,
+          578,
+          639
+        ],
+        [
+          602,
+          670,
+          740
+        ]
+      ]
+    },
+    {
+      "id": "takeoff_distance_50ft",
+      "rows": {
+        "kind": "pressure_alt_ft",
+        "values": [
+          0,
+          2000,
+          4000
+        ]
+      },
+      "cols": {
+        "kind": "oat_c",
+        "values": [
+          0,
+          20,
+          40
+        ]
+      },
+      "values": [
+        [
+          833,
+          928,
+          1021
+        ],
+        [
+          951,
+          1057,
+          1169
+        ],
+        [
+          1101,
+          1224,
+          1354
+        ]
+      ]
+    },
+    {
+      "id": "landing_ground_roll_ft",
+      "rows": {
+        "kind": "pressure_alt_ft",
+        "values": [
+          0,
+          2000,
+          4000
+        ]
+      },
+      "cols": {
+        "kind": "oat_c",
+        "values": [
+          0,
+          20,
+          40
+        ]
+      },
+      "values": [
+        [
+          413,
+          428,
+          442
+        ],
+        [
+          429,
+          444,
+          459
+        ],
+        [
+          445,
+          461,
+          476
+        ]
+      ]
+    },
+    {
+      "id": "landing_distance_50ft",
+      "rows": {
+        "kind": "pressure_alt_ft",
+        "values": [
+          0,
+          2000,
+          4000
+        ]
+      },
+      "cols": {
+        "kind": "oat_c",
+        "values": [
+          0,
+          20,
+          40
+        ]
+      },
+      "values": [
+        [
+          1023,
+          1060,
+          1095
+        ],
+        [
+          1062,
+          1099,
+          1137
+        ],
+        [
+          1102,
+          1141,
+          1179
+        ]
+      ]
+    },
+    {
+      "id": "cruise_ktas",
+      "rows": {
+        "kind": "pressure_alt_ft",
+        "values": [
+          2500,
+          5000,
+          7500
+        ]
+      },
+      "cols": {
+        "kind": "power_pct",
+        "values": [
+          65,
+          70,
+          75
+        ]
+      },
+      "values": [
+        [
+          118,
+          121,
+          125
+        ],
+        [
+          121,
+          124,
+          128
+        ],
+        [
+          123,
+          127,
+          131
+        ]
+      ]
+    },
+    {
+      "id": "cruise_gph",
+      "rows": {
+        "kind": "pressure_alt_ft",
+        "values": [
+          2500,
+          5000,
+          7500
+        ]
+      },
+      "cols": {
+        "kind": "power_pct",
+        "values": [
+          65,
+          70,
+          75
+        ]
+      },
+      "values": [
+        [
+          8.7,
+          9.1,
+          9.6
+        ],
+        [
+          8.7,
+          9.1,
+          9.6
+        ],
+        [
+          8.7,
+          9.1,
+          9.6
+        ]
+      ]
+    }
+  ]
+}

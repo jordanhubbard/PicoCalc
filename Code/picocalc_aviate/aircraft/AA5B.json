@@ -1,0 +1,246 @@
+{
+  "ident": "AA5B",
+  "name": "AA-5B Tiger",
+  "type_reference": true,
+  "cruise_isa": true,
+  "pilot_checked": false,
+  "note": "2400lb; dry/no wind; cruise ISA/5000ft;   POH 1977-79:2-4,5-16,5-17,5-19,5-27",
+  "limits": {
+    "vne_kt": 172,
+    "vno_kt": 142,
+    "va_kt": 112,
+    "vfe_kt": 103,
+    "max_takeoff_lb": 2400,
+    "service_ceiling_ft": 13800
+  },
+  "tables": [
+    {
+      "id": "takeoff_ground_roll_ft",
+      "rows": {
+        "kind": "pressure_alt_ft",
+        "values": [
+          0,
+          2000,
+          4000
+        ]
+      },
+      "cols": {
+        "kind": "oat_c",
+        "values": [
+          0,
+          20,
+          40
+        ]
+      },
+      "values": [
+        [
+          741,
+          909,
+          1101
+        ],
+        [
+          882,
+          1083,
+          1311
+        ],
+        [
+          1053,
+          1292,
+          1564
+        ]
+      ]
+    },
+    {
+      "id": "takeoff_distance_50ft",
+      "rows": {
+        "kind": "pressure_alt_ft",
+        "values": [
+          0,
+          2000,
+          4000
+        ]
+      },
+      "cols": {
+        "kind": "oat_c",
+        "values": [
+          0,
+          20,
+          40
+        ]
+      },
+      "values": [
+        [
+          1331,
+          1628,
+          1966
+        ],
+        [
+          1574,
+          1926,
+          2326
+        ],
+        [
+          1867,
+          2284,
+          2758
+        ]
+      ]
+    },
+    {
+      "id": "landing_ground_roll_ft",
+      "rows": {
+        "kind": "pressure_alt_ft",
+        "values": [
+          0,
+          2000,
+          4000
+        ]
+      },
+      "cols": {
+        "kind": "oat_c",
+        "values": [
+          0,
+          20,
+          40
+        ]
+      },
+      "values": [
+        [
+          395,
+          415,
+          437
+        ],
+        [
+          416,
+          439,
+          463
+        ],
+        [
+          440,
+          466,
+          492
+        ]
+      ]
+    },
+    {
+      "id": "landing_distance_50ft",
+      "rows": {
+        "kind": "pressure_alt_ft",
+        "values": [
+          0,
+          2000,
+          4000
+        ]
+      },
+      "cols": {
+        "kind": "oat_c",
+        "values": [
+          0,
+          20,
+          40
+        ]
+      },
+      "values": [
+        [
+          1076,
+          1135,
+          1198
+        ],
+        [
+          1137,
+          1202,
+          1269
+        ],
+        [
+          1205,
+          1278,
+          1352
+        ]
+      ]
+    },
+    {
+      "id": "climb_fpm",
+      "rows": {
+        "kind": "pressure_alt_ft",
+        "values": [
+          0,
+          2000,
+          4000
+        ]
+      },
+      "cols": {
+        "kind": "oat_c",
+        "values": [
+          0,
+          20,
+          40
+        ]
+      },
+      "values": [
+        [
+          950,
+          808,
+          690
+        ],
+        [
+          816,
+          683,
+          574
+        ],
+        [
+          682,
+          558,
+          457
+        ]
+      ]
+    },
+    {
+      "id": "cruise_ktas",
+      "rows": {
+        "kind": "pressure_alt_ft",
+        "values": [
+          5000
+        ]
+      },
+      "cols": {
+        "kind": "power_pct",
+        "values": [
+          59,
+          66,
+          74
+        ]
+      },
+      "values": [
+        [
+          120,
+          127,
+          134
+        ]
+      ]
+    },
+    {
+      "id": "cruise_gph",
+      "rows": {
+        "kind": "pressure_alt_ft",
+        "values": [
+          5000
+        ]
+      },
+      "cols": {
+        "kind": "power_pct",
+        "values": [
+          59,
+          66,
+          74
+        ]
+      },
+      "values": [
+        [
+          9.0,
+          9.7,
+          10.6
+        ]
+      ]
+    }
+  ]
+}
