@@ -7,9 +7,9 @@
 #include <stdlib.h>
 #include <string.h>
 
-enum { AIRCRAFT, LOAD, FUEL, RESULTS, ENVELOPE, TABS };
-static const char *const tabs[] = {"Aircraft", "Your load", "Fuel & mission", "Results",
-                                   "CG envelope"};
+enum { AIRCRAFT, SETUP, LOAD, FUEL, RESULTS, ENVELOPE, TABS };
+static const char *const tabs[] = {"Aircraft",       "Setup",   "Your load",
+                                   "Fuel & mission", "Results", "CG envelope"};
 static const char *const phases[] = {"Ramp", "Takeoff", "Landing", "Zero fuel"};
 static struct {
     wb_load loads[WB_PROFILES];
@@ -17,6 +17,25 @@ static struct {
     int selected, tab, field, editing, fresh;
     char edit[16], message[64];
 } W;
+static const wb_profile *active_profile;
+
+/* Setup indices use the selected profile's declared editable fields only. */
+static int arm_field(const wb_profile *p, int field) {
+    int i;
+    for (i = 0; i < p->nstations; i++)
+        if (p->editable_arms & (1 << i)) {
+            if (!field--)
+                return i;
+        }
+    return -1;
+}
+static int arm_count(const wb_profile *p) {
+    int n = 0, i;
+    for (i = 0; i < p->nstations; i++)
+        if (p->editable_arms & (1 << i))
+            n++;
+    return n;
+}
 
 static void row(av_screen *s, int r, int style, const char *fmt, ...) {
     char buf[128];
@@ -36,43 +55,68 @@ static void row(av_screen *s, int r, int style, const char *fmt, ...) {
     s->style[r] = (uint8_t)style;
 }
 static double *field(wb_load *l, int f) {
+    if (W.tab == SETUP && active_profile) {
+        int arms = arm_count(active_profile), index = arm_field(active_profile, f);
+        if (index >= 0)
+            return &l->arm[index];
+        f -= arms;
+        if (active_profile->oil.enabled) {
+            if (!f)
+                return &l->oil_qt;
+            f--;
+        }
+        if (active_profile->acro_maximum && !f)
+            return &l->acrobatic;
+    }
     if (W.tab == LOAD)
         return &l->station[f];
     if (W.tab == FUEL) {
+        if (active_profile->scope & WB_SCOPE_TAKEOFF)
+            return &l->ramp[f];
         int tank = f / 3;
         return f % 3 == 0 ? &l->ramp[tank] : f % 3 == 1 ? &l->taxi[tank] : &l->trip[tank];
     }
     return NULL;
 }
 static int count(const wb_profile *p) {
-    return W.tab == LOAD ? p->nstations : W.tab == FUEL ? 3 * p->ntanks : 0;
+    if (W.tab == SETUP)
+        return arm_count(p) + p->oil.enabled + (p->acro_maximum > 0);
+    return W.tab == LOAD   ? p->nstations
+           : W.tab == FUEL ? ((p->scope & WB_SCOPE_TAKEOFF) ? p->ntanks : 3 * p->ntanks)
+                           : 0;
 }
 static void load_edit(wb_load *l) {
     double *v = field(l, W.field);
     W.editing = 0;
     W.fresh = 1;
-    snprintf(W.edit, sizeof(W.edit), "%.1f", v ? *v : 0);
+    snprintf(W.edit, sizeof(W.edit), "%.3f", v ? *v : 0);
 }
 static int commit(wb_load *l) {
     if (W.editing) {
         char *end;
         double value = strtod(W.edit, &end), *v = field(l, W.field);
-        if (!v || end == W.edit || *end || !isfinite(value) || value < 0 || value > 1e6) {
+        double minimum = 0;
+        int arm = (W.tab == SETUP) ? arm_field(active_profile, W.field) : -1;
+        if (arm >= 0)
+            minimum = -1e5;
+        if (!v || end == W.edit || *end || !isfinite(value) || value < minimum || value > 1e6) {
             snprintf(W.message, sizeof(W.message), "Enter a value from 0 to 1000000");
             return -1;
         }
         *v = value;
+        if (arm >= 0)
+            l->arm_set |= 1 << arm;
         W.editing = 0;
         W.message[0] = 0;
     }
     return 0;
 }
-static const char *status(const wb_result *r) {
+static const char *status(const wb_profile *p, const wb_result *r) {
     if (r->problems & ~WB_MISSING)
         return "LOAD OUTSIDE LIMITS";
     if (r->problems & WB_MISSING)
         return "DATA STILL NEEDED";
-    return "NUMERIC FIT";
+    return (p->scope & WB_SCOPE_TAKEOFF) ? "WITHIN TAKEOFF W&B" : "NUMERIC FIT";
 }
 static int status_style(const wb_result *r) {
     return r->problems ? AV_STYLE_WARN : AV_STYLE_GOOD;
@@ -97,12 +141,57 @@ static void paint_aircraft(av_screen *s, const wb_profile *p, int np) {
     row(s, 12, AV_STYLE_DIM, "Empty condition");
     row(s, 13, AV_STYLE_NORM, "%.1f lb   CG %.3f in", p->empty_weight,
         p->empty_moment / p->empty_weight);
-    row(s, 14, AV_STYLE_NORM, "Moment %.1f lb-in", p->empty_moment);
+    row(s, 14, AV_STYLE_NORM, "Moment %.2f lb-in", p->empty_moment);
     row(s, 16, AV_STYLE_DIM, "%.40s", p->basis);
     if (strlen(p->basis) > 40)
         row(s, 17, AV_STYLE_DIM, "%.40s", p->basis + 40);
     row(s, 19, AV_STYLE_DIM, "Snapshot %.12s", p->fingerprint);
-    row(s, 21, AV_STYLE_NORM, "ENTER to enter your load");
+    row(s, 21, AV_STYLE_NORM, "ENTER for setup / load");
+}
+static void paint_setup(av_screen *s, const wb_profile *p, wb_load *l) {
+    int i, arms = arm_count(p), nf = count(p);
+    row(s, 4, AV_STYLE_NORM, "Aircraft & oil settings");
+    for (i = 0; i < nf; i++) {
+        int a = arm_field(p, i);
+        char name[32], value[24];
+        const char *unit;
+        if (a >= 0) {
+            snprintf(name, sizeof(name), "%.18s arm", p->stations[a].name);
+            unit = "in";
+        } else if (p->oil.enabled && i == arms) {
+            snprintf(name, sizeof(name), "Oil onboard");
+            unit = "qt";
+        } else {
+            snprintf(name, sizeof(name), "Acrobatic (0/1)");
+            unit = "";
+        }
+        if (i == W.field && W.editing)
+            snprintf(value, sizeof(value), "%s_", W.edit);
+        else if (a >= 0 && !(l->arm_set & (1 << a)))
+            snprintf(value, sizeof(value), "REQUIRED");
+        else
+            snprintf(value, sizeof(value), "%.3f", *field(l, i));
+        row(s, 7 + i, i == W.field ? AV_STYLE_WB_SEL : AV_STYLE_NORM, "%c %-23.23s %9s %s",
+            i == W.field ? '>' : ' ', name, value, unit);
+    }
+    if (!nf)
+        row(s, 8, AV_STYLE_DIM, "No editable aircraft settings");
+    if (p->oil.enabled) {
+        double delta = p->oil.base_lb + (l->oil_qt - p->oil.reference_qt) * p->oil.density;
+        row(s, 14, AV_STYLE_NORM, "Oil added to record: %+.3f lb", delta);
+        row(s, 15, AV_STYLE_DIM, "Oil arm %.2f in; %.3f lb/qt", p->oil.arm, p->oil.density);
+        if (p->oil.base_lb == 0)
+            row(s, 16, AV_STYLE_DIM, "Oil already in empty: %.2f qt", p->oil.reference_qt);
+        else
+            row(s, 16, AV_STYLE_DIM, "Full ref %.2f qt adds %.2f lb", p->oil.reference_qt,
+                p->oil.base_lb);
+    }
+    if (p->acro_maximum)
+        row(s, 18, AV_STYLE_NORM, "Category: %s",
+            l->acrobatic ? "Acrobatic; no baggage" : "Normal");
+    if (p->missing_arms & ~l->arm_set)
+        row(s, 20, AV_STYLE_WARN, "Enter actual seat-position arm");
+    row(s, 22, AV_STYLE_DIM, "Recorded empty pair is unchanged");
 }
 static void paint_load(av_screen *s, const wb_profile *p, wb_load *l) {
     int i, offset = W.field >= 10 ? W.field - 9 : 0;
@@ -119,8 +208,14 @@ static void paint_load(av_screen *s, const wb_profile *p, wb_load *l) {
                 snprintf(value, sizeof(value), "%s_", W.edit);
             else
                 snprintf(value, sizeof(value), "%.1f", l->station[i]);
+            char arm[16];
+            if ((p->missing_arms & ~l->arm_set) & (1 << i))
+                snprintf(arm, sizeof(arm), "?");
+            else
+                snprintf(arm, sizeof(arm), "%.1f",
+                         (p->editable_arms & l->arm_set & (1 << i)) ? l->arm[i] : st->arm);
             row(s, 8 + i - offset, i == W.field ? AV_STYLE_WB_SEL : AV_STYLE_NORM,
-                "%c %-20.20s %7s %6.1f", i == W.field ? '>' : ' ', st->name, value, st->arm);
+                "%c %-20.20s %7s %6s", i == W.field ? '>' : ' ', st->name, value, arm);
         }
     }
     row(s, 19, AV_STYLE_WB, "Payload %.1f lb", total);
@@ -129,13 +224,17 @@ static void paint_load(av_screen *s, const wb_profile *p, wb_load *l) {
     if (p->stations[W.field].maximum >= 0)
         row(s, 22, AV_STYLE_DIM, "Selected station limit: %.1f lb", p->stations[W.field].maximum);
     else
-        row(s, 22, AV_STYLE_DIM, "Selected station limit: unknown");
+        row(s, 22, AV_STYLE_DIM,
+            (p->scope & WB_SCOPE_TAKEOFF) ? "Seat/individual limit not assessed"
+                                          : "Selected station limit: unknown");
 }
 static void paint_fuel(av_screen *s, const wb_profile *p, wb_load *l) {
     int f, offset = W.field >= 11 ? W.field - 10 : 0;
     double ramp = 0, taxi = 0, trip = 0;
     row(s, 4, AV_STYLE_NORM, "Fuel & mission assumptions");
-    row(s, 5, AV_STYLE_DIM, "US gallons; enter burn for each tank");
+    row(s, 5, AV_STYLE_DIM,
+        (p->scope & WB_SCOPE_TAKEOFF) ? "Takeoff usable fuel; after taxi"
+                                      : "US gallons; enter burn for each tank");
     for (f = 0; f < count(p); f++)
         if (f >= offset && f < offset + 11) {
             static const char *const kind[] = {"Ramp", "Taxi burn", "Trip burn"};
@@ -143,27 +242,45 @@ static void paint_fuel(av_screen *s, const wb_profile *p, wb_load *l) {
             if (f == W.field && W.editing)
                 snprintf(value, sizeof(value), "%s_", W.edit);
             else
-                snprintf(value, sizeof(value), "%.1f", *field(l, f));
-            row(s, 7 + f - offset, f == W.field ? AV_STYLE_WB_SEL : AV_STYLE_NORM,
-                "%c %.14s %-9s %7s", f == W.field ? '>' : ' ', p->tanks[f / 3].name, kind[f % 3],
-                value);
+                snprintf(value, sizeof(value), (p->scope & WB_SCOPE_TAKEOFF) ? "%.3f" : "%.1f",
+                         *field(l, f));
+            if (p->scope & WB_SCOPE_TAKEOFF)
+                row(s, 7 + f, f == W.field ? AV_STYLE_WB_SEL : AV_STYLE_NORM, "%c %-20.20s %9s gal",
+                    f == W.field ? '>' : ' ', p->tanks[f].name, value);
+            else
+                row(s, 7 + f - offset, f == W.field ? AV_STYLE_WB_SEL : AV_STYLE_NORM,
+                    "%c %.14s %-9s %7s", f == W.field ? '>' : ' ', p->tanks[f / 3].name,
+                    kind[f % 3], value);
         }
     for (f = 0; f < p->ntanks; f++) {
         ramp += l->ramp[f];
         taxi += l->taxi[f];
         trip += l->trip[f];
     }
-    row(s, 19, AV_STYLE_WB, "Ramp %.1f  Takeoff %.1f gal", ramp, ramp - taxi);
-    row(s, 20, AV_STYLE_NORM, "Landing %.1f gal", ramp - taxi - trip);
-    row(s, 21, AV_STYLE_DIM, "Trip burn excludes taxi; no auto split");
-    row(s, 22, AV_STYLE_DIM, "Tank cap %.1f gal   %.2f lb/gal", p->tanks[W.field / 3].capacity,
-        p->tanks[W.field / 3].density);
+    if (p->scope & WB_SCOPE_TAKEOFF) {
+        double fuel_lb = 0;
+        for (f = 0; f < p->ntanks; f++)
+            fuel_lb += l->ramp[f] * p->tanks[f].density;
+        row(s, 19, AV_STYLE_WB, "Takeoff %.3f gal / %.1f lb", ramp, fuel_lb);
+        row(s, 21, AV_STYLE_DIM, "Landing and burn path not assessed");
+    } else {
+        row(s, 19, AV_STYLE_WB, "Ramp %.1f  Takeoff %.1f gal", ramp, ramp - taxi);
+        row(s, 20, AV_STYLE_NORM, "Landing %.1f gal", ramp - taxi - trip);
+        row(s, 21, AV_STYLE_DIM, "Trip burn excludes taxi; no auto split");
+    }
+    f = (p->scope & WB_SCOPE_TAKEOFF) ? W.field : W.field / 3;
+    row(s, 22, AV_STYLE_DIM, "Fuel cap %.1f gal   %.2f lb/gal", p->tanks[f].capacity,
+        p->tanks[f].density);
 }
 static void paint_results(av_screen *s, const wb_profile *p, const wb_result *r) {
     int i, rr = 14;
-    row(s, 4, status_style(r), "%s", status(r));
+    row(s, 4, status_style(r), "%s", status(p, r));
     row(s, 6, AV_STYLE_DIM, "Phase          lb    CG in   Margin lb");
     for (i = 0; i < WB_PHASES; i++) {
+        if ((p->scope & WB_SCOPE_TAKEOFF) && i != WB_TAKEOFF) {
+            row(s, 7 + i, AV_STYLE_DIM, "%-9s not assessed", phases[i]);
+            continue;
+        }
         const wb_condition *c = &r->phase[i];
         char margin[16];
         if (p->not_applicable & (1 << i))
@@ -190,10 +307,17 @@ static void paint_results(av_screen *s, const wb_profile *p, const wb_result *r)
         row(s, rr++, AV_STYLE_WARN, "Path: %.1f lb / %.3f in", r->failure.weight, r->failure.cg);
         row(s, rr++, AV_STYLE_DIM,
             p->nenvelope ? "CG outside entered envelope on burn" : "CG envelope data needed");
-    } else
+    } else if (r->path_checked)
         row(s, rr++, AV_STYLE_NORM, "Continuous fuel path checked");
+    else {
+        row(s, rr++, AV_STYLE_DIM, "Takeoff W&B only, as in workbook");
+        row(s, rr++, AV_STYLE_DIM, "Seat limits and burn not assessed");
+    }
     row(s, 21, AV_STYLE_DIM, "Offline snapshot; verify current records");
-    row(s, 22, AV_STYLE_DIM, "Numeric assessment is not flight approval");
+    if (strstr(p->basis, "review flagged"))
+        row(s, 22, AV_STYLE_WARN, "Workbook flags source arithmetic");
+    else
+        row(s, 22, AV_STYLE_DIM, "Numeric assessment is not flight approval");
 }
 static av_pixel pixel(double cg, double weight, double xlo, double dx, double ylo, double dy) {
     av_pixel p = {(int16_t)lround(40 + 264 * (cg - xlo) / dx),
@@ -226,20 +350,38 @@ static void paint_envelope(av_screen *s, const wb_profile *p, const wb_load *l,
     double xlo = 1e30, xhi = -1e30, ylo = 1e30, yhi = -1e30, dx, dy;
     int i;
     av_graph *g = &s->graph;
-    row(s, 4, status_style(r), "%s", status(r));
-    if (!p->nenvelope) {
+    const wb_envelope_row *env = p->envelope;
+    static wb_envelope_row clipped[WB_ENVELOPE];
+    int ne = p->nenvelope;
+    if (l->acrobatic) {
+        ne = 0;
+        for (i = 0; i < p->nenvelope; i++) {
+            if (p->envelope[i].weight <= p->acro_maximum)
+                clipped[ne++] = p->envelope[i];
+            else {
+                double f, a;
+                if (ne && clipped[ne - 1].weight < p->acro_maximum &&
+                    wb_limits(p, p->acro_maximum, &f, &a))
+                    clipped[ne++] = (wb_envelope_row){p->acro_maximum, f, a};
+                break;
+            }
+        }
+        env = clipped;
+    }
+    row(s, 4, status_style(r), "%s", status(p, r));
+    if (ne < 2) {
         row(s, 10, AV_STYLE_WARN, "CG envelope is missing");
         return;
     }
-    for (i = 0; i < p->nenvelope; i++) {
-        if (p->envelope[i].forward < xlo)
-            xlo = p->envelope[i].forward;
-        if (p->envelope[i].aft > xhi)
-            xhi = p->envelope[i].aft;
-        if (p->envelope[i].weight < ylo)
-            ylo = p->envelope[i].weight;
-        if (p->envelope[i].weight > yhi)
-            yhi = p->envelope[i].weight;
+    for (i = 0; i < ne; i++) {
+        if (env[i].forward < xlo)
+            xlo = env[i].forward;
+        if (env[i].aft > xhi)
+            xhi = env[i].aft;
+        if (env[i].weight < ylo)
+            ylo = env[i].weight;
+        if (env[i].weight > yhi)
+            yhi = env[i].weight;
     }
     for (i = 0; i < WB_PHASES; i++) {
         if (r->phase[i].cg < xlo)
@@ -279,15 +421,20 @@ static void paint_envelope(av_screen *s, const wb_profile *p, const wb_load *l,
     dy *= 1.08;
     row(s, 6, AV_STYLE_DIM, "Weight lb: %.0f to %.0f", ylo, ylo + dy);
     row(s, 20, AV_STYLE_DIM, "CG in: %.2f to %.2f", xlo, xlo + dx);
-    row(s, 21, AV_STYLE_NORM, "R ramp  T takeoff  L landing  Z no fuel");
-    row(s, 22, AV_STYLE_DIM, "Outline: limits; line: fuel burn path");
+    row(s, 21, AV_STYLE_NORM,
+        (p->scope & WB_SCOPE_TAKEOFF) ? "T takeoff; other phases not assessed"
+                                      : "R ramp  T takeoff  L landing  Z no fuel");
+    row(s, 22, AV_STYLE_DIM,
+        (p->scope & WB_SCOPE_TAKEOFF) ? (l->acrobatic ? "Outline: acrobatic CG envelope"
+                                                      : "Outline: normal-category CG envelope")
+                                      : "Outline: limits; line: fuel burn path");
     g->enabled = 1;
-    g->nenvelope = 2 * p->nenvelope;
+    g->nenvelope = 2 * ne;
     g->npath = 65;
-    for (i = 0; i < p->nenvelope; i++) {
-        g->envelope[i] = pixel(p->envelope[i].forward, p->envelope[i].weight, xlo, dx, ylo, dy);
-        g->envelope[2 * p->nenvelope - 1 - i] =
-            pixel(p->envelope[i].aft, p->envelope[i].weight, xlo, dx, ylo, dy);
+    g->phase_mask = (p->scope & WB_SCOPE_TAKEOFF) ? 1 << WB_TAKEOFF : 15;
+    for (i = 0; i < ne; i++) {
+        g->envelope[i] = pixel(env[i].forward, env[i].weight, xlo, dx, ylo, dy);
+        g->envelope[2 * ne - 1 - i] = pixel(env[i].aft, env[i].weight, xlo, dx, ylo, dy);
     }
     for (i = 0; i < g->nenvelope; i++)
         raster(s, g->envelope[i], g->envelope[(i + 1) % g->nenvelope], '#');
@@ -300,7 +447,12 @@ static void paint_envelope(av_screen *s, const wb_profile *p, const wb_load *l,
     }
     for (i = 0; i < WB_PHASES; i++) {
         g->phase[i] = pixel(r->phase[i].cg, r->phase[i].weight, xlo, dx, ylo, dy);
-        raster(s, g->phase[i], g->phase[i], "RTLZ"[i]);
+        if (g->phase_mask & (1 << i))
+            raster(s, g->phase[i], g->phase[i], "RTLZ"[i]);
+    }
+    if (p->scope & WB_SCOPE_TAKEOFF) {
+        g->npath = 1;
+        g->path[0] = g->phase[WB_TAKEOFF];
     }
     if (r->has_failure) {
         g->has_failure = 1;
@@ -326,13 +478,14 @@ void wb_ui_run(const wb_profile *profiles, int np, const av_io *io) {
         W.selected = 0;
     for (i = 0; i < np; i++)
         if (strcmp(W.fingerprints[i], profiles[i].fingerprint)) {
-            memset(&W.loads[i], 0, sizeof(W.loads[i]));
+            wb_load_init(&profiles[i], &W.loads[i]);
             snprintf(W.fingerprints[i], sizeof(W.fingerprints[i]), "%s", profiles[i].fingerprint);
         }
     for (;;) {
         static av_screen screen;
         static wb_result result;
         const wb_profile *p = np ? &profiles[W.selected] : NULL;
+        active_profile = p;
         wb_load *l = &W.loads[W.selected];
         char error[64] = {0};
         int ok = p ? wb_compute(p, l, &result, error, sizeof(error)) == 0 : 0, key;
@@ -348,6 +501,8 @@ void wb_ui_run(const wb_profile *profiles, int np, const av_io *io) {
             paint_aircraft(&screen, profiles, np);
         else if (!p)
             row(&screen, 8, AV_STYLE_WARN, "Choose a saved aircraft first");
+        else if (W.tab == SETUP)
+            paint_setup(&screen, p, l);
         else if (W.tab == LOAD)
             paint_load(&screen, p, l);
         else if (W.tab == FUEL)
@@ -388,7 +543,11 @@ void wb_ui_run(const wb_profile *profiles, int np, const av_io *io) {
             if (np && (key == AV_KEY_UP || key == AV_KEY_DOWN))
                 W.selected = (W.selected + (key == AV_KEY_DOWN ? 1 : np - 1)) % np;
             if (np && key == AV_KEY_ENTER) {
-                W.tab = LOAD;
+                active_profile = &profiles[W.selected];
+                W.tab = (active_profile->editable_arms || active_profile->oil.enabled ||
+                         active_profile->acro_maximum)
+                            ? SETUP
+                            : LOAD;
                 W.field = 0;
                 load_edit(&W.loads[W.selected]);
             }
@@ -403,14 +562,15 @@ void wb_ui_run(const wb_profile *profiles, int np, const av_io *io) {
             load_edit(l);
             continue;
         }
-        if ((key >= '0' && key <= '9') || key == '.') {
+        if ((key >= '0' && key <= '9') || key == '.' || (key == '-' && W.tab == SETUP)) {
             size_t len;
             if (W.fresh) {
                 W.edit[0] = 0;
                 W.fresh = 0;
             }
             len = strlen(W.edit);
-            if (len < sizeof(W.edit) - 2 && (key != '.' || !strchr(W.edit, '.'))) {
+            if (len < sizeof(W.edit) - 2 && (key != '.' || !strchr(W.edit, '.')) &&
+                (key != '-' || !len)) {
                 W.edit[len] = (char)key;
                 W.edit[len + 1] = 0;
                 W.editing = 1;

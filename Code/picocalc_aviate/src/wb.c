@@ -86,6 +86,27 @@ int wb_validate(const wb_profile *p, char *err, int n) {
             (p->rules[i].members >> p->ntanks) || !number(p->rules[i].maximum, 1e5) ||
             p->rules[i].maximum < 0)
             return fail(err, n, "invalid fuel rule");
+    if ((p->scope & ~(WB_SCOPE_TAKEOFF | WB_SCOPE_POSITIVE_ARMS)) ||
+        (p->editable_arms >> p->nstations) || (p->missing_arms & ~p->editable_arms) ||
+        !number(p->acro_maximum, 1e6) || p->acro_maximum < 0 ||
+        (p->acro_maximum && p->maximum[WB_TAKEOFF] < p->acro_maximum))
+        return fail(err, n, "invalid worksheet settings");
+    for (i = 0; i < p->nstations; i++)
+        if (!number(p->default_station[i], 1e6) || p->default_station[i] < 0)
+            return fail(err, n, "invalid saved station load");
+    for (i = 0; i < p->ntanks; i++)
+        if (!number(p->default_fuel[i], p->tanks[i].capacity) || p->default_fuel[i] < 0)
+            return fail(err, n, "invalid saved fuel quantity");
+    if (p->oil.enabled > 1)
+        return fail(err, n, "invalid oil mode");
+    if (p->oil.enabled &&
+        (!number(p->oil.reference_qt, 100) || p->oil.reference_qt < 0 ||
+         !number(p->oil.base_lb, 1000) || !number(p->oil.density, 100) || p->oil.density <= 0 ||
+         !number(p->oil.arm, 1e5) || !number(p->oil.minimum_qt, 100) || p->oil.minimum_qt < 0 ||
+         !number(p->oil.maximum_qt, 100) || p->oil.maximum_qt < p->oil.minimum_qt ||
+         !number(p->oil.default_qt, 100) || p->oil.default_qt < p->oil.minimum_qt ||
+         p->oil.default_qt > p->oil.maximum_qt))
+        return fail(err, n, "invalid oil accounting");
     return 0;
 }
 
@@ -135,13 +156,16 @@ static uint32_t crc32(const uint8_t *p, size_t n) {
 }
 int wb_parse(wb_profile *p, const uint8_t *data, size_t size, char *err, int n) {
     reader r;
-    int i, j;
+    int i, j, version;
     uint32_t stored;
     if (!p || !data || size < 12 || size > WB_MAX_BYTES || memcmp(data, "WBP1", 4))
         return fail(err, n, "not a WBP1 profile");
     r = (reader){data + 4, data + size, 0};
-    if (word(&r) != size || word(&r) != 1)
+    if (word(&r) != size)
         return fail(err, n, "unsupported WBP1 header");
+    version = word(&r);
+    if (version != 1 && version != 2)
+        return fail(err, n, "unsupported WBP1 version");
     stored = (uint32_t)data[8] | ((uint32_t)data[9] << 8) | ((uint32_t)data[10] << 16) |
              ((uint32_t)data[11] << 24);
     if (stored != crc32(data + 12, size - 12))
@@ -204,9 +228,51 @@ int wb_parse(wb_profile *p, const uint8_t *data, size_t size, char *err, int n) 
         p->rules[i].members = byte(&r);
         p->rules[i].maximum = real(&r);
     }
+    if (version == 2) {
+        p->scope = byte(&r);
+        p->editable_arms = word(&r);
+        p->missing_arms = word(&r);
+        p->oil.enabled = byte(&r);
+        p->oil.reference_qt = real(&r);
+        p->oil.base_lb = real(&r);
+        p->oil.density = real(&r);
+        p->oil.arm = real(&r);
+        p->oil.minimum_qt = real(&r);
+        p->oil.maximum_qt = real(&r);
+        p->oil.default_qt = real(&r);
+        p->acro_maximum = real(&r);
+        for (i = 0; i < WB_STATIONS; i++)
+            p->default_station[i] = real(&r);
+        for (i = 0; i < WB_TANKS; i++)
+            p->default_fuel[i] = real(&r);
+    }
     if (r.bad || r.p != r.end)
         return fail(err, n, "truncated or extra profile data");
     return wb_validate(p, err, n);
+}
+
+void wb_load_init(const wb_profile *p, wb_load *l) {
+    int i;
+    memset(l, 0, sizeof(*l));
+    for (i = 0; i < p->nstations; i++) {
+        l->station[i] = p->default_station[i];
+        l->arm[i] = p->stations[i].arm;
+        if (!(p->missing_arms & (1 << i)))
+            l->arm_set |= 1 << i;
+    }
+    for (i = 0; i < p->ntanks; i++)
+        l->ramp[i] = p->default_fuel[i];
+    l->oil_qt = p->oil.default_qt;
+}
+
+static double station_arm(const wb_profile *p, const wb_load *l, int i) {
+    if ((p->editable_arms & l->arm_set) & (1 << i))
+        return l->arm[i];
+    return p->stations[i].arm;
+}
+
+static double oil_mass(const wb_profile *p, const wb_load *l) {
+    return p->oil.enabled ? p->oil.base_lb + (l->oil_qt - p->oil.reference_qt) * p->oil.density : 0;
 }
 
 int wb_limits(const wb_profile *p, double w, double *fwd, double *aft) {
@@ -251,9 +317,11 @@ int wb_point(const wb_profile *p, const wb_load *l, double progress, wb_conditio
         return -1;
     c->weight = p->empty_weight;
     c->moment = p->empty_moment;
+    c->weight += oil_mass(p, l);
+    c->moment += oil_mass(p, l) * p->oil.arm;
     for (i = 0; i < p->nstations; i++) {
         c->weight += l->station[i];
-        c->moment += l->station[i] * p->stations[i].arm;
+        c->moment += l->station[i] * station_arm(p, l, i);
     }
     for (i = 0; i < p->ntanks; i++) {
         double gal = l->ramp[i] - (progress <= .5 ? 2 * progress * l->taxi[i]
@@ -349,12 +417,27 @@ int wb_compute(const wb_profile *p, const wb_load *l, wb_result *o, char *err, i
         return -1;
     memset(o, 0, sizeof(*o));
     o->path_ok = 1;
+    o->path_checked = !(p->scope & WB_SCOPE_TAKEOFF);
+    if (p->missing_arms & ~l->arm_set)
+        return fail(err, n, "Enter missing station arm on Setup");
+    if (!number(l->acrobatic, 1) || (l->acrobatic != 0 && l->acrobatic != 1) ||
+        (l->acrobatic && !p->acro_maximum))
+        return fail(err, n, "category is not supported");
+    if (p->oil.enabled &&
+        (!number(l->oil_qt, 100) || l->oil_qt < p->oil.minimum_qt || l->oil_qt > p->oil.maximum_qt))
+        return fail(err, n, "oil quantity outside worksheet range");
+    for (i = 0; i < p->nstations; i++)
+        if ((p->editable_arms & l->arm_set & (1 << i)) && !number(l->arm[i], 1e5))
+            return fail(err, n, "station arm must be finite");
+        else if ((p->editable_arms & l->arm_set & (1 << i)) &&
+                 (p->scope & WB_SCOPE_POSITIVE_ARMS) && l->arm[i] <= 0)
+            return fail(err, n, "station arm must be positive");
     for (i = 0; i < p->nstations; i++) {
         double w = l->station[i];
         const wb_station *s = &p->stations[i];
         if (!number(w, 1e6) || w < 0)
             return fail(err, n, "enter nonnegative finite weights");
-        if (w > 0 && s->maximum < 0)
+        if (w > 0 && s->maximum < 0 && !(p->scope & WB_SCOPE_TAKEOFF))
             problem(o, WB_MISSING, s->name);
         else if (s->maximum >= 0 && w > s->maximum)
             problem(o, WB_STATION, s->name);
@@ -362,6 +445,8 @@ int wb_compute(const wb_profile *p, const wb_load *l, wb_result *o, char *err, i
             crew++;
         if (s->required && w == 0)
             problem(o, WB_CREW, s->name);
+        if (l->acrobatic && s->kind == WB_BAGGAGE && w > 0)
+            problem(o, WB_STATION, "No baggage in acrobatic category");
     }
     if (!p->minimum_crew)
         problem(o, WB_MISSING, "minimum crew unknown");
@@ -380,6 +465,8 @@ int wb_compute(const wb_profile *p, const wb_load *l, wb_result *o, char *err, i
     cuts[2] = 1;
     for (i = 0; i < p->ntanks; i++) {
         const wb_tank *t = &p->tanks[i];
+        if ((p->scope & WB_SCOPE_TAKEOFF) && (l->taxi[i] != 0 || l->trip[i] != 0))
+            return fail(err, n, "worksheet uses takeoff fuel, no burn");
         if (!number(l->ramp[i], 1e5) || !number(l->taxi[i], 1e5) || !number(l->trip[i], 1e5) ||
             l->ramp[i] < 0 || l->taxi[i] < 0 || l->trip[i] < 0)
             return fail(err, n, "fuel amounts must be nonnegative");
@@ -408,21 +495,25 @@ int wb_compute(const wb_profile *p, const wb_load *l, wb_result *o, char *err, i
     }
     for (i = 0; i < 3; i++) {
         wb_condition *c = &o->phase[i];
+        double maximum = l->acrobatic ? p->acro_maximum : p->maximum[i];
         if (wb_point(p, l, .5 * i, c))
             return fail(err, n, "loading arithmetic out of range");
-        if (p->maximum[i] >= 0) {
-            c->margin = p->maximum[i] - c->weight;
+        if (maximum >= 0) {
+            c->margin = maximum - c->weight;
             if (c->margin < 0)
                 c->problems |= WB_WEIGHT;
         } else if (!(p->not_applicable & (1 << i)))
             c->problems |= WB_MISSING;
-        o->problems |= c->problems;
+        if (!(p->scope & WB_SCOPE_TAKEOFF) || i == WB_TAKEOFF)
+            o->problems |= c->problems;
     }
     o->phase[WB_ZERO_FUEL].weight = p->empty_weight;
     o->phase[WB_ZERO_FUEL].moment = p->empty_moment;
+    o->phase[WB_ZERO_FUEL].weight += oil_mass(p, l);
+    o->phase[WB_ZERO_FUEL].moment += oil_mass(p, l) * p->oil.arm;
     for (i = 0; i < p->nstations; i++) {
         o->phase[WB_ZERO_FUEL].weight += l->station[i];
-        o->phase[WB_ZERO_FUEL].moment += l->station[i] * p->stations[i].arm;
+        o->phase[WB_ZERO_FUEL].moment += l->station[i] * station_arm(p, l, i);
     }
     {
         wb_condition *c = &o->phase[WB_ZERO_FUEL];
@@ -435,9 +526,10 @@ int wb_compute(const wb_profile *p, const wb_load *l, wb_result *o, char *err, i
                 c->problems |= WB_WEIGHT;
         } else if (!(p->not_applicable & (1 << WB_ZERO_FUEL)))
             c->problems |= WB_MISSING;
-        o->problems |= c->problems;
+        if (!(p->scope & WB_SCOPE_TAKEOFF))
+            o->problems |= c->problems;
     }
-    for (i = 1; i < nc; i++)
+    for (i = 1; i < nc && o->path_checked; i++)
         if (cuts[i] > cuts[i - 1]) {
             wb_condition a, b;
             if (wb_point(p, l, cuts[i - 1], &a) || wb_point(p, l, cuts[i], &b))

@@ -117,6 +117,8 @@ def render(screen, font):
         for a, b in zip(g["path"], g["path"][1:]):
             line(a, b, (0, 255, 255))
         for i, (x, y) in enumerate(g["phase"]):
+            if not g.get("phase_mask", 15) & (1 << i):
+                continue
             color = (128, 128, 128) if i == 3 else (255, 255, 255)
             rect(x - 2, y - 2, x + 2, y + 2, color)
             label_row = max(
@@ -138,6 +140,11 @@ def main():
         default=ROOT / ".deps/PicoCalc/Code/picocalc_helloworld/lcdspi/fonts/font1.h",
     )
     ap.add_argument("--out-dir", type=Path, default=ROOT / ".deps/wb-preview")
+    ap.add_argument(
+        "--profile",
+        type=Path,
+        help="render this private WBP snapshot instead of the synthetic example",
+    )
     args = ap.parse_args()
     args.out_dir.mkdir(parents=True, exist_ok=True)
     subprocess.run(["make", "test_wb"], cwd=ROOT, check=True)
@@ -154,7 +161,9 @@ def main():
         check=True,
     )
     subprocess.run(
-        [str(ROOT / "test_wb"), str(ROOT / ".deps/wb-demo/DEMO.WBP")],
+        [str(ROOT / "test_wb"), "--preview", str(args.profile.resolve())]
+        if args.profile
+        else [str(ROOT / "test_wb"), str(ROOT / ".deps/wb-demo/DEMO.WBP")],
         cwd=ROOT,
         check=True,
         env=dict(os.environ, AVIATE_WB_CAPTURE_DIR=str(args.out_dir.resolve())),
@@ -162,7 +171,7 @@ def main():
     source = re.sub(r"//[^\n]*", "", args.font.read_text())
     font = bytes(int(n, 16) for n in re.findall(r"0x([0-9A-Fa-f]{2})", source))
     frames = []
-    for i in range(5):
+    for i in range(6):
         data = render(json.loads((args.out_dir / f"{i}.json").read_text()), font)
         png(args.out_dir / f"{i}.png", data, 320, 320)
         frames.append(data)

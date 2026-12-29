@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Copy explicitly selected Aviation W&B records into bounded offline WBP1 files.
+"""Copy selected Aviation catalog records or W&B workbooks into offline WBP1 files.
 
-Only reads the catalog. No network requests, record edits, or review grants.
+Reads sources only. No network requests, source edits, or review grants.
 Private snapshots and binaries belong in .deps/wb, outside version control.
 """
 
@@ -115,7 +115,8 @@ def encode(profile, identity=None):
         )
     )
     station_ids, tank_ids = [], []
-    for s in stations:
+    editable_arms = missing_arms = 0
+    for index, s in enumerate(stations):
         require(s["station_id"] not in station_ids, "duplicate station identifier")
         station_ids.append(s["station_id"])
         kind = ("occupant", "baggage", "equipment").index(s["kind"])
@@ -123,9 +124,15 @@ def encode(profile, identity=None):
         require(not (crew or required) or kind == 0, "crew must be an occupant")
         require(not required or crew, "required seat must be a crew seat")
         maximum = s.get("maximum_weight_lb")
+        arm = s.get("arm_in")
+        if s.get("editable_arm"):
+            editable_arms |= 1 << index
+        if arm is None:
+            require(s.get("editable_arm"), "missing arm needs an explicit setup field")
+            missing_arms |= 1 << index
         body += label(s["name"], 25) + struct.pack(
             "<ddBBB",
-            num(s["arm_in"], "station arm", -1e5, 1e5),
+            0 if arm is None else num(arm, "station arm", -1e5, 1e5),
             -1 if maximum is None else num(maximum, "station maximum", 0, 1e6),
             kind,
             crew,
@@ -189,9 +196,81 @@ def encode(profile, identity=None):
             members(r["tank_ids"], tank_ids),
             num(r["maximum_imbalance_gal"], "imbalance limit", 0, 1e5),
         )
+    version = 1
+    if (
+        any(
+            key in profile
+            for key in ("oil", "takeoff_only", "acrobatic_maximum_lb", "default_load")
+        )
+        or editable_arms
+    ):
+        version = 2
+        require(
+            type(profile.get("takeoff_only", False)) is bool, "invalid assessment scope"
+        )
+        oil = profile.get("oil")
+        require(
+            oil is None or (isinstance(oil, dict) and oil),
+            "oil settings must be a complete object",
+        )
+        scope = int(profile.get("takeoff_only", False)) | (
+            2 if profile.get("positive_editable_arms") else 0
+        )
+        body += struct.pack(
+            "<BHHB", scope, editable_arms, missing_arms, int(oil is not None)
+        )
+        if oil:
+            quantities = [
+                num(oil[key], "oil " + key, low, high)
+                for key, low, high in (
+                    ("reference_qt", 0, 100),
+                    ("base_lb", -1000, 1000),
+                    ("density_lb_per_qt", 1e-9, 100),
+                    ("arm_in", -1e5, 1e5),
+                    ("minimum_qt", 0, 100),
+                    ("maximum_qt", 0, 100),
+                    ("default_qt", 0, 100),
+                )
+            ]
+            reference, _base, density, arm, minimum, maximum, default = quantities
+            require(
+                reference >= 0
+                and density > 0
+                and 0 <= minimum <= default <= maximum <= 100,
+                "invalid oil accounting quantities",
+            )
+        else:
+            quantities = [0] * 7
+        body += struct.pack("<7d", *quantities)
+        acro = num(profile.get("acrobatic_maximum_lb", 0), "acrobatic maximum", 0, 1e6)
+        require(
+            not acro or limits.get("takeoff_lb", -1) >= acro,
+            "invalid acrobatic maximum",
+        )
+        body += struct.pack("<d", acro)
+        defaults = profile.get("default_load", {})
+        weights = defaults.get("station_lb", [0] * len(stations))
+        fuel = defaults.get("fuel_gal", [0] * len(tanks))
+        require(
+            len(weights) == len(stations) and len(fuel) == len(tanks),
+            "default load count mismatch",
+        )
+        body += struct.pack(
+            "<12d",
+            *[num(w, "saved load", 0, 1e6) for w in weights],
+            *([0] * (12 - len(weights))),
+        )
+        body += struct.pack(
+            "<4d",
+            *[
+                num(g, "saved fuel", 0, t["usable_capacity_gal"])
+                for g, t in zip(fuel, tanks)
+            ],
+            *([0] * (4 - len(fuel))),
+        )
     require(len(body) + 12 <= MAX_BYTES, "profile exceeds 8 KB device bound")
     return b"WBP1" + struct.pack(
-        "<HHI", len(body) + 12, 1, zlib.crc32(body)
+        "<HHI", len(body) + 12, version, zlib.crc32(body)
     ) + body, fingerprint
 
 
@@ -380,6 +459,9 @@ def main():
     src.add_argument(
         "--profile", type=Path, help="explicit aviate/wb@1 portable profile"
     )
+    src.add_argument(
+        "--xlsx", type=Path, help="supplied N198JJ or N74628 W&B workbook (read-only)"
+    )
     ap.add_argument(
         "--tail",
         action="append",
@@ -389,7 +471,14 @@ def main():
     args = ap.parse_args()
     try:
         pending = []
-        if args.profile:
+        if args.xlsx:
+            from wb_xlsx import from_xlsx
+
+            require(
+                args.tail and len(args.tail) == 1, "select this workbook's exact --tail"
+            )
+            pending.append(from_xlsx(args.xlsx, args.tail[0]))
+        elif args.profile:
             require(args.profile.stat().st_size <= 1024 * 1024, "profile exceeds 1 MiB")
             p = json.loads(args.profile.read_text())
             pending.append((p, p))

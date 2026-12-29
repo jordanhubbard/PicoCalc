@@ -45,4 +45,7 @@ Aviation catalog with tools/wb_import.py; see WEIGHT_BALANCE.md in the source.
 Left/right changes page; up/down selects a field; digits replace its value.
 Enter commits and advances. Loads stay in RAM until power off.
 Enter each tank's ramp gallons, taxi burn and trip burn (excluding taxi).
+Workbook snapshots instead use takeoff fuel only, after taxi, and mark other
+phases and burn checks not assessed. Setup holds oil quantity and any required
+actual seat-position arm; normal/acrobatic is 0/1 when supported.
 Profiles are offline snapshots. Verify current aircraft records and limits.

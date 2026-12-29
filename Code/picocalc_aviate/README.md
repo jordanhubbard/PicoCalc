@@ -11,6 +11,8 @@ For the saved-aircraft calculator, press **Esc**, then **4**. See
 [Weight & balance](WEIGHT_BALANCE.md) for importing the separate N198JJ and
 N74628 catalog snapshots and running the terminal preview. Saved private catalog
 records are not bundled in the public source or replaced with type examples.
+The supplied W&B workbooks are also supported: their exact empty moments, oil
+bases, missing seat-arm inputs and takeoff-only assessment scope are preserved.
 
 The language model is not on the Pico. An RP2040 has 264 KB of RAM and a 320×320 screen (40×26 characters in the stock 8×12 font). `tools/poh_preprocess.py` runs on a computer, reads a POH or AFM as a PDF or as page images, and writes a few-kilobyte `ACP1` pack the device can interpolate. Every screen still says to check the current AFM. The built-in `AVEX` pack is synthetic and is not an airplane.
 

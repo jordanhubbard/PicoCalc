@@ -328,6 +328,8 @@ static void bind_current(void) {
             A.nfields = 3;
             break;
         case P_WB:
+            if (A.n_wb_profiles > 0)
+                break;
             bind_num(0, "Fuel gal", &A.wb_fuel, 1);
             bind_num(1, "Pilot lb", &A.wb_pilot, 0);
             bind_num(2, "Pilot arm", &A.wb_parm, 1);
@@ -637,6 +639,8 @@ static void compute_perf(void) {
         break;
     }
     case P_WB: {
+        if (A.n_wb_profiles > 0)
+            break;
         av_wb_in in;
         av_wb_out wb;
         memset(&in, 0, sizeof(in));
@@ -949,6 +953,11 @@ static void paint(av_screen *s) {
             paint_perf_identity(s);
             if (A.sub == P_LIM) {
                 paint_results(s, 4);
+            } else if (A.sub == P_WB && A.n_wb_profiles > 0) {
+                line(s, 5, AV_STYLE_NORM, "Saved-aircraft weight & balance");
+                line(s, 7, AV_STYLE_DIM, "Choose the exact tail in the workspace.");
+                line(s, 9, AV_STYLE_NORM, "ENTER opens saved W&B profiles");
+                help = "ENTER saved W&B   <> performance page";
             } else {
                 paint_fields(s, 4);
                 paint_results(s, 4 + A.nfields + 1);
@@ -1210,6 +1219,10 @@ static int handle(int key) {
         return 1;
     }
     if (A.page == PAGE_HOME && key == '4') {
+        wb_ui_run(A.wb_profiles, A.n_wb_profiles, A.io);
+        return 0;
+    }
+    if (A.page == PAGE_PERF && A.sub == P_WB && A.n_wb_profiles > 0 && key == AV_KEY_ENTER) {
         wb_ui_run(A.wb_profiles, A.n_wb_profiles, A.io);
         return 0;
     }

@@ -20,7 +20,7 @@ enum {
 
 typedef struct { int16_t x, y; } av_pixel;
 typedef struct {
-    uint8_t enabled, nenvelope, npath, has_failure;
+    uint8_t enabled, nenvelope, npath, has_failure, phase_mask;
     av_pixel envelope[64], path[65], phase[4], failure;
 } av_graph;
 

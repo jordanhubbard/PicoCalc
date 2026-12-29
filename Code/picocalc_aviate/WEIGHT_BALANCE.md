@@ -1,6 +1,6 @@
 # Offline Aviation weight & balance
 
-The PicoCalc workspace follows Aviation's **choose a tail → your load → fuel &
+The PicoCalc workspace follows Aviation's **choose a tail → setup → your load → fuel &
 mission → results → CG envelope** flow. It uses the same pounds, inches, US
 gallons, actual empty moment, station/group limits and phase terminology. The
 320×320 display uses the stock 8×12 font with blue navigation, green numeric-fit
@@ -10,8 +10,17 @@ the text screen without a framebuffer. The host terminal uses a text plot.
 Open it with **Esc**, then **4** from Aviate. Left/right changes page; up/down
 chooses an aircraft or field. Digits replace the selected value. Enter commits
 and advances; Esc commits and returns to Aviate. Each tail retains its own load
-in RAM until power off. There are no assumed occupant weights or initial fuel
-quantities. An occupied crew seat needs an entered positive weight.
+in RAM until power off. Workbook snapshots retain their explicitly saved loading
+values; other load fields start visibly at zero. A missing required seat arm
+stays unset until entered on Setup. An occupied crew seat needs a positive weight.
+
+Setup holds any declared editable station arms, oil onboard and the optional
+normal/acrobatic category selector (0/1). Oil uses the source workbook's recorded
+empty basis: its reference quantity, added mass at that reference, density and
+arm. A negative oil adjustment removes only the difference from the recorded
+basis; it never replaces the recorded empty-weight/moment pair. Category changes
+apply the declared maximum, zero baggage for acrobatics, and the corresponding
+upper envelope boundary.
 
 Fuel is entered for each tank: ramp gallons, taxi burn and trip burn. Trip burn
 excludes taxi. Tank quantities vary linearly during each of the two explicit burn
@@ -22,8 +31,38 @@ Zero fuel is reported as a separate mass condition and is not another burn leg.
 
 ## Import the two actual saved profiles
 
-N198JJ and N74628 live in Aviation's private catalog, not in its Git checkout.
-Use an existing local copy of that catalog, or a coherent JSON export containing
+The supplied N198JJ and N74628 workbooks can be imported directly, read-only:
+
+```sh
+python3 tools/wb_import.py --xlsx /path/to/N198JJ_Weight_and_Balance.xlsx \
+  --tail N198JJ --out-dir .deps/wb
+python3 tools/wb_import.py --xlsx /path/to/N74628_Weight_and_Balance.xlsx \
+  --tail N74628 --out-dir .deps/wb
+```
+
+The reader follows named sheets and specific cells, preserves the recorded empty
+moments rather than rounded CGs, and checks key cached formula results against
+their underlying inputs. It does not modify the files, execute macros/external
+links, or recalculate Excel. Changed layouts or inconsistent cached totals are
+refused for review. A source arithmetic flag remains visible on the aircraft and
+results pages.
+
+N198JJ's pilot arm is an intentionally blank input in `Garmin setup!C22`; enter
+the actual front-seat position arm on Setup before calculating. Its licensed
+empty pair and drainable-oil addition remain separate. N74628 uses the recorded
+empty pair and the workbook's owner-confirmed oil quantity already included in
+that record. The imports use the exact passenger/baggage arms supplied in their
+respective workbooks, without borrowing a different model-year type reference.
+
+Both workbooks explicitly assess **takeoff W&B only**. Their profiles show a
+takeoff point, leave ramp/landing/zero-fuel results and fuel-burn assessment
+marked **not assessed**, and expose usable fuel at takeoff after taxi. They do
+not infer individual seat/restraint limits from the gross-weight limit. The
+numeric status therefore means only the worksheet's declared W&B checks; the
+screen explicitly states that individual seat limits are not assessed.
+
+Alternatively, use an existing local copy of Aviation's private catalog, or a
+coherent JSON export containing
 the selected tail, its bound configuration revision, and its current empty
 record. These are separate from the older `aircraft/N198JJ.json` performance
 pack; the importer never substitutes that pack for a saved catalog profile.
@@ -42,20 +81,24 @@ read-only, in one read transaction. It does not initialize a Store, alter values
 advance revisions, or issue reviews.
 
 Each `.WBP` retains a SHA-256 snapshot fingerprint. Adjacent `.snapshot.json`
-manifests retain the original three records, their IDs/revisions and the complete
-resolved profile. Output files are created with mode 0600. Keep those private
+manifests retain the original catalog records or workbook SHA-256, cell values,
+formulas and reconciliation evidence, plus the complete resolved profile.
+Output files are created with mode 0600. Keep those private
 files under ignored `.deps/wb`; only the `.WBP` files are copied to the SD image.
 The generic `aviate/wb@1` format used by `aircraft/wb_demo.json` is also accepted
 with `--profile`. That example is entirely synthetic.
 
-The importer checks exact tail/configuration/empty-record bindings, matching
+For catalog input, the importer checks exact tail/configuration/empty-record bindings, matching
 datums and the supported `basic-empty-includes-unusable` convention. It carries
 the empty moment at binary64 precision without an oil or unusable-fuel
 correction. Shared occupant stations become separate seat inputs while retaining
 their combined station limit. It refuses missing essential geometry, unsupported
 fuel quantity bases, stale bindings, and profiles exceeding device bounds.
-Unknown optional phase/station limits remain unknown: they never become passing
-limits. Explicit not-applicable phase limits retain that distinction.
+Unknown optional phase/station limits remain unknown. Catalog assessments report
+incomplete data; workbook assessments explicitly leave checks outside the sheet's
+scope unassessed. Explicit not-applicable phase limits retain that distinction.
+The device reads both WBP1 version 1 and version 2. Version 2 adds setup, oil,
+category, scope and saved-load metadata; install the matching firmware.
 
 ## Run and install
 
@@ -66,7 +109,10 @@ make firmware
 make image
 ```
 
-The normal host kneeboard also loads those two paths when present. Copy
+The normal host kneeboard also loads those two paths when present. When saved
+profiles are loaded, Performance's W&B page opens this same workspace, so the
+older ACP's rounded/full-oil assumptions cannot appear as the saved tail result.
+Copy
 `image/SD/AVIATE/*.WBP` to the card's `AVIATE` directory, alongside the existing
 `.ACP` packs. Install the matching `image/SD/firmware/picocalc_aviate.bin` through
 the SD boot menu, or use `image/SD/pico1-apps/picocalc_aviate.uf2` with BOOTSEL.
@@ -81,13 +127,19 @@ python3 tools/wb_preview.py
 ```
 
 The preview uses the actual scripted screen output and stock bitmap font. It
-writes five 320×320 PNGs and a contact sheet in `.deps/wb-preview`. It is a
+writes six 320×320 PNGs and a contact sheet in `.deps/wb-preview`. It is a
 software preview, not a photograph or hardware test. An optional `--font` argument
 selects the checked-out PicoCalc `font1.h` when the local dependency is absent.
+Use `--profile .deps/wb/N74628.WBP --out-dir .deps/wb-preview-n74628` to render a
+private snapshot's actual saved values. These preview files must remain local.
 
 `aviate wb-calc profile.WBP station-lb... ramp taxi trip...` returns JSON for a
 noninteractive assessment. Supply station weights in profile order, followed by
 one ramp/taxi/trip triple per tank.
+Optional `--arm=INDEX:INCHES`, `--oil=QUARTS` and `--acro` select the same explicit
+setup inputs as the UI. Arm indices start at zero and must be declared editable.
+Takeoff-only snapshots require taxi/trip burn to stay zero and serialize
+`path_checked: false, path_ok: null`.
 
 ## Numerical scope and verification
 
@@ -105,7 +157,8 @@ over-burn inputs are refused or reported as incomplete. No clamping creates a
 passing result.
 
 `make test` covers the existing Aviate checks, import/binding/read-only tests,
-binary parsing, continuous-path failures and keyboard navigation. Seven synthetic
+binary parsing, continuous-path failures, worksheet scope/oil/category settings,
+synthetic XLSX cell mappings and keyboard navigation. Seven synthetic
 reference cases were captured from Aviation's SDK at revision
 `107c182c569838db2c36483983e85da43351b831`; the checked-in vectors carry the
 source path and exact expected phase values. Regenerate them deliberately with:

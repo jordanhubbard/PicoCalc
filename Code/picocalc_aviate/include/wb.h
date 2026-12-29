@@ -15,6 +15,7 @@
 
 enum { WB_RAMP, WB_TAKEOFF, WB_LANDING, WB_ZERO_FUEL, WB_PHASES };
 enum { WB_OCCUPANT, WB_BAGGAGE, WB_EQUIPMENT };
+enum { WB_SCOPE_TAKEOFF = 1, WB_SCOPE_POSITIVE_ARMS = 2 };
 enum {
     WB_WEIGHT = 1,
     WB_CG = 2,
@@ -54,6 +55,12 @@ typedef struct {
     double maximum;
 } wb_rule;
 
+typedef struct {
+    uint8_t enabled;
+    /* Added mass = base_lb + (onboard_qt - reference_qt) * density. */
+    double reference_qt, base_lb, density, arm, minimum_qt, maximum_qt, default_qt;
+} wb_oil;
+
 /* A bounded offline snapshot, never an assertion of current source review. */
 typedef struct {
     char registration[9], name[41], basis[81], fingerprint[65];
@@ -65,12 +72,20 @@ typedef struct {
     wb_envelope_row envelope[WB_ENVELOPE];
     wb_group groups[WB_GROUPS];
     wb_rule rules[WB_RULES];
+    /* WBP1 version 2 extensions; version 1 profiles leave these zero. */
+    uint8_t scope;
+    uint16_t editable_arms, missing_arms;
+    wb_oil oil;
+    double acro_maximum;
+    double default_station[WB_STATIONS], default_fuel[WB_TANKS];
 } wb_profile;
 
 typedef struct {
     double station[WB_STATIONS];
     /* Explicit per-tank states. No automatic tank selection or burn order. */
     double ramp[WB_TANKS], taxi[WB_TANKS], trip[WB_TANKS];
+    double arm[WB_STATIONS], oil_qt, acrobatic;
+    uint16_t arm_set;
 } wb_load;
 typedef struct {
     double weight, moment, cg, forward, aft, margin;
@@ -80,7 +95,7 @@ typedef struct {
 typedef struct {
     wb_condition phase[WB_PHASES];
     unsigned problems;
-    int path_ok, has_failure;
+    int path_ok, path_checked, has_failure;
     wb_condition failure;
     double failure_progress;
     char detail[64];
@@ -88,6 +103,7 @@ typedef struct {
 
 int wb_validate(const wb_profile *p, char *err, int n);
 int wb_parse(wb_profile *p, const uint8_t *bytes, size_t size, char *err, int n);
+void wb_load_init(const wb_profile *p, wb_load *load);
 int wb_limits(const wb_profile *p, double weight, double *forward, double *aft);
 int wb_compute(const wb_profile *p, const wb_load *load, wb_result *out, char *err, int n);
 /* 0..1 follows ramp -> takeoff -> landing, with takeoff at 0.5. */

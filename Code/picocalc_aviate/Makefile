@@ -34,7 +34,7 @@ test: pack test_aviate aviate test_wb
 	python3 tools/poh_preprocess.py --self-test
 	python3 tools/wb_import.py --profile aircraft/wb_demo.json --out-dir .deps/wb-demo
 	./test_wb .deps/wb-demo/DEMO.WBP
-	python3 -m unittest discover -s test -p 'test_wb_import.py'
+	python3 -m unittest discover -s test -p 'test_wb*.py'
 
 test_wb: test/test_wb.c $(WB) $(wildcard include/*.h)
 	$(CC) $(CFLAGS) -o $@ test/test_wb.c $(WB) $(LDFLAGS)

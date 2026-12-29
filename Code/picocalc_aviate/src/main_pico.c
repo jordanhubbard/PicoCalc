@@ -74,6 +74,8 @@ static void plot_graph(const av_graph *g) {
     for (i = 1; i < g->npath; i++)
         plot_line(g->path[i - 1], g->path[i], CYAN);
     for (i = 0; i < 4; i++) {
+        if (!(g->phase_mask & (1 << i)))
+            continue;
         av_pixel p = g->phase[i];
         int label_row = p.y / 12 + (i == 0 ? -2 : i == 2 ? 1 : 0);
         if (label_row < 7)

@@ -334,15 +334,57 @@ static int load_wb(const char *path) {
 }
 
 static int cmd_wb_calc(int argc, char **argv) {
-    wb_load l = {0};
+    wb_load l;
     wb_result r;
     const wb_profile *p;
-    int i, k = 3;
+    int i, count = 0;
+    double values[WB_STATIONS + 3 * WB_TANKS];
     char err[80];
     if (argc < 3 || load_wb(argv[2]))
         return 1;
     p = &wb_profiles[0];
-    if (argc != 3 + p->nstations + 3 * p->ntanks) {
+    wb_load_init(p, &l);
+    for (i = 3; i < argc; i++) {
+        char *end;
+        double value;
+        if (!strncmp(argv[i], "--arm=", 6)) {
+            long index = strtol(argv[i] + 6, &end, 10);
+            if (end == argv[i] + 6 || *end != ':' || index < 0 || index >= p->nstations ||
+                !(p->editable_arms & (1 << index))) {
+                fprintf(stderr, "invalid editable arm selector\n");
+                return 1;
+            }
+            char *start = end + 1;
+            value = strtod(start, &end);
+            if (end == start || *end || !isfinite(value) || fabs(value) > 1e5) {
+                fprintf(stderr, "invalid arm value\n");
+                return 1;
+            }
+            l.arm[index] = value;
+            l.arm_set |= 1 << index;
+            continue;
+        }
+        if (!strncmp(argv[i], "--oil=", 6)) {
+            value = strtod(argv[i] + 6, &end);
+            if (end == argv[i] + 6 || *end || !isfinite(value)) {
+                fprintf(stderr, "invalid oil quantity\n");
+                return 1;
+            }
+            l.oil_qt = value;
+            continue;
+        }
+        if (!strcmp(argv[i], "--acro")) {
+            l.acrobatic = 1;
+            continue;
+        }
+        value = strtod(argv[i], &end);
+        if (end == argv[i] || *end || !isfinite(value) || count >= WB_STATIONS + 3 * WB_TANKS) {
+            fprintf(stderr, "invalid numeric input\n");
+            return 1;
+        }
+        values[count++] = value;
+    }
+    if (count != p->nstations + 3 * p->ntanks) {
         fprintf(
             stderr,
             "wb-calc: supply %d station weights then ramp/taxi/trip gallons for each of %d tanks\n",
@@ -350,12 +392,7 @@ static int cmd_wb_calc(int argc, char **argv) {
         return 1;
     }
     for (i = 0; i < p->nstations + 3 * p->ntanks; i++) {
-        char *end;
-        double v = strtod(argv[k++], &end);
-        if (end == argv[k - 1] || *end || !isfinite(v)) {
-            fprintf(stderr, "invalid numeric input\n");
-            return 1;
-        }
+        double v = values[i];
         if (i < p->nstations)
             l.station[i] = v;
         else {
@@ -372,10 +409,13 @@ static int cmd_wb_calc(int argc, char **argv) {
         fprintf(stderr, "%s\n", err);
         return 1;
     }
-    printf("{\"problems\":%u,\"path_ok\":%s,\"phase\":[", r.problems, r.path_ok ? "true" : "false");
+    printf("{\"problems\":%u,\"path_checked\":%s,\"path_ok\":%s,\"phase\":[", r.problems,
+           r.path_checked ? "true" : "false",
+           r.path_checked ? (r.path_ok ? "true" : "false") : "null");
     for (i = 0; i < WB_PHASES; i++)
-        printf("%s{\"weight\":%.17g,\"moment\":%.17g,\"cg\":%.17g,\"problems\":%u}", i ? "," : "",
-               r.phase[i].weight, r.phase[i].moment, r.phase[i].cg, r.phase[i].problems);
+        printf("%s{\"weight\":%.17g,\"moment\":%.17g,\"cg\":%.17g,\"problems\":%u,\"assessed\":%s}", i ? "," : "",
+               r.phase[i].weight, r.phase[i].moment, r.phase[i].cg, r.phase[i].problems,
+               (!(p->scope&WB_SCOPE_TAKEOFF)||i==WB_TAKEOFF)?"true":"false");
     printf("]}\n");
     return 0;
 }

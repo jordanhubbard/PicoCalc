@@ -146,10 +146,57 @@ static void interior_violation(void) {
     assert(!wb_compute(&p, &l, &r, error, sizeof(error)));
     assert(!r.path_ok);
 }
+static void worksheet_settings(void) {
+    wb_profile p = demo;
+    wb_load l;
+    wb_result r;
+    p.scope = WB_SCOPE_TAKEOFF | WB_SCOPE_POSITIVE_ARMS;
+    p.editable_arms = p.missing_arms = 1;
+    p.stations[0].maximum = -1;
+    p.maximum[WB_LANDING] = p.maximum[WB_ZERO_FUEL] = -1;
+    p.not_applicable = 0;
+    p.oil = (wb_oil){1, 8, 12, 2, -10, 2, 8, 6};
+    p.acro_maximum = 2000;
+    p.default_station[0] = 180;
+    p.default_station[1] = 150;
+    p.default_station[3] = 20;
+    p.default_fuel[0] = p.default_fuel[1] = 20;
+    wb_load_init(&p, &l);
+    assert(wb_compute(&p, &l, &r, error, sizeof(error)) < 0);
+    l.arm_set |= 1;
+    l.arm[0] = 0;
+    assert(wb_compute(&p, &l, &r, error, sizeof(error)) < 0);
+    l.arm[0] = 37;
+    assert(!wb_compute(&p, &l, &r, error, sizeof(error)));
+    assert(!r.problems && !r.path_checked);
+    near(r.phase[WB_TAKEOFF].weight, 2098);
+    near(r.phase[WB_TAKEOFF].moment, 85550);
+    l.oil_qt = 9;
+    assert(wb_compute(&p, &l, &r, error, sizeof(error)) < 0);
+    l.oil_qt = 6;
+    l.acrobatic = 1;
+    assert(!wb_compute(&p, &l, &r, error, sizeof(error)));
+    assert((r.problems & (WB_STATION | WB_WEIGHT)) == (WB_STATION | WB_WEIGHT));
+    l.station[3] = 0;
+    l.ramp[0] = l.ramp[1] = 10;
+    assert(!wb_compute(&p, &l, &r, error, sizeof(error)));
+    assert(!r.problems);
+    l.acrobatic = 0;
+    l.station[3] = 20;
+    l.ramp[0] = l.ramp[1] = 20;
+    p.oil = (wb_oil){1, 5, 0, 2, 32, 2, 8, 5};
+    l.oil_qt = 2;
+    assert(!wb_compute(&p, &l, &r, error, sizeof(error)));
+    assert(!r.problems);
+    near(r.phase[WB_TAKEOFF].weight, 2084);
+    near(r.phase[WB_TAKEOFF].moment, 85438);
+    l.trip[0] = 1;
+    assert(wb_compute(&p, &l, &r, error, sizeof(error)) < 0);
+}
 typedef struct {
     const int *keys;
     size_t n, index;
-    int graph, fit, empty;
+    int graph, fit, empty, no_capture;
     av_screen last;
 } scripted;
 static int key(void *ctx) {
@@ -168,10 +215,11 @@ static void capture(const av_screen *s) {
     char path[512];
     int tab = -1;
     FILE *f;
-    const char *names[] = {"Aircraft", "Your load", "Fuel & mission", "Results", "CG envelope"};
+    const char *names[] = {"Aircraft",       "Setup",   "Your load",
+                           "Fuel & mission", "Results", "CG envelope"};
     if (!dir)
         return;
-    for (int i = 0; i < 5; i++)
+    for (int i = 0; i < 6; i++)
         if (strstr(s->text[3], names[i]))
             tab = i;
     assert(tab >= 0);
@@ -194,7 +242,8 @@ static void capture(const av_screen *s) {
     fputs("],\"style\":[", f);
     for (int i = 0; i < AV_ROWS; i++)
         fprintf(f, "%s%d", i ? "," : "", s->style[i]);
-    fprintf(f, "],\"graph\":{\"enabled\":%d,\"envelope\":", s->graph.enabled);
+    fprintf(f, "],\"graph\":{\"enabled\":%d,\"phase_mask\":%d,\"envelope\":", s->graph.enabled,
+            s->graph.phase_mask);
     points(f, s->graph.envelope, s->graph.nenvelope);
     fputs(",\"path\":", f);
     points(f, s->graph.path, s->graph.npath);
@@ -208,10 +257,11 @@ static void paint(void *ctx, const av_screen *screen) {
     scripted *s = ctx;
     s->last = *screen;
     s->graph |= screen->graph.enabled;
-    capture(screen);
+    if (!s->no_capture)
+        capture(screen);
     for (int i = 0; i < AV_ROWS; i++) {
         assert(strlen(screen->text[i]) == AV_COLS);
-        if (strstr(screen->text[i], "NUMERIC FIT"))
+        if (strstr(screen->text[i], "NUMERIC FIT") || strstr(screen->text[i], "WITHIN TAKEOFF W&B"))
             s->fit = 1;
         if (strstr(screen->text[i], "No saved W&B"))
             s->empty = 1;
@@ -223,13 +273,13 @@ static void ui(void) {
     av_io io = {.paint = paint, .wait_key = key, .ctx = &s};
     wb_ui_run(NULL, 0, &io);
     assert(s.empty && s.index == s.n);
-    const int keys[] = {AV_KEY_ENTER, '1',          '8',          '0',          AV_KEY_ENTER,
-                        '1',          '5',          '0',          AV_KEY_ENTER, AV_KEY_ENTER,
-                        '2',          '0',          AV_KEY_ENTER, AV_KEY_RIGHT, '2',
-                        '0',          AV_KEY_ENTER, '0',          '.',          '5',
-                        AV_KEY_ENTER, '5',          AV_KEY_ENTER, '2',          '0',
-                        AV_KEY_ENTER, '0',          '.',          '5',          AV_KEY_ENTER,
-                        '5',          AV_KEY_ENTER, AV_KEY_RIGHT, AV_KEY_RIGHT, AV_KEY_ESC};
+    const int keys[] = {
+        AV_KEY_RIGHT, AV_KEY_RIGHT, '1',          '8',          '0',          AV_KEY_ENTER,
+        '1',          '5',          '0',          AV_KEY_ENTER, AV_KEY_ENTER, '2',
+        '0',          AV_KEY_ENTER, AV_KEY_RIGHT, '2',          '0',          AV_KEY_ENTER,
+        '0',          '.',          '5',          AV_KEY_ENTER, '5',          AV_KEY_ENTER,
+        '2',          '0',          AV_KEY_ENTER, '0',          '.',          '5',
+        AV_KEY_ENTER, '5',          AV_KEY_ENTER, AV_KEY_RIGHT, AV_KEY_RIGHT, AV_KEY_ESC};
     s = (scripted){.keys = keys, .n = sizeof(keys) / sizeof(keys[0])};
     wb_ui_run(&demo, 1, &io);
     assert(s.index == s.n && s.fit && s.graph);
@@ -239,22 +289,53 @@ static void ui(void) {
         assert(s.last.graph.path[i].y >= 84 && s.last.graph.path[i].y <= 228);
     }
     /* A fresh visit retains this tail's entered load until power off. */
-    const int revisit[] = {AV_KEY_RIGHT, AV_KEY_RIGHT, AV_KEY_RIGHT, AV_KEY_ESC};
+    const int revisit[] = {AV_KEY_RIGHT, AV_KEY_RIGHT, AV_KEY_RIGHT, AV_KEY_RIGHT, AV_KEY_ESC};
     s = (scripted){.keys = revisit, .n = sizeof(revisit) / sizeof(revisit[0])};
     wb_ui_run(&demo, 1, &io);
     assert(s.fit);
+}
+static void worksheet_ui(void) {
+    wb_profile p = demo;
+    memset(p.fingerprint, 'a', 64);
+    p.fingerprint[64] = 0;
+    p.scope = WB_SCOPE_TAKEOFF | WB_SCOPE_POSITIVE_ARMS;
+    p.editable_arms = p.missing_arms = 1;
+    p.oil = (wb_oil){1, 8, 12, 2, -10, 2, 8, 6};
+    p.acro_maximum = 2000;
+    p.default_fuel[0] = p.default_fuel[1] = 10;
+    const int keys[] = {AV_KEY_ENTER, '3',          '7',          AV_KEY_ENTER, '6',
+                        AV_KEY_ENTER, '1',          AV_KEY_ENTER, AV_KEY_RIGHT, '1',
+                        '8',          '0',          AV_KEY_ENTER, '1',          '5',
+                        '0',          AV_KEY_ENTER, AV_KEY_RIGHT, AV_KEY_RIGHT, AV_KEY_RIGHT,
+                        AV_KEY_ESC};
+    scripted s = {.keys = keys, .n = sizeof(keys) / sizeof(keys[0]), .no_capture = 1};
+    av_io io = {.paint = paint, .wait_key = key, .ctx = &s};
+    wb_ui_run(&p, 1, &io);
+    assert(s.fit && s.graph && s.index == s.n);
+    assert(s.last.graph.npath == 1 && s.last.graph.phase_mask == (1 << WB_TAKEOFF));
+    assert(strstr(s.last.text[22], "acrobatic"));
 }
 int main(int argc, char **argv) {
     uint8_t bytes[WB_MAX_BYTES];
     size_t len;
     FILE *f;
     wb_profile p;
-    assert(argc == 2);
-    f = fopen(argv[1], "rb");
+    int preview = argc == 3 && !strcmp(argv[1], "--preview");
+    assert(argc == 2 || preview);
+    f = fopen(argv[preview ? 2 : 1], "rb");
     assert(f);
     len = fread(bytes, 1, sizeof(bytes), f);
     fclose(f);
     assert(!wb_parse(&demo, bytes, len, error, sizeof(error)));
+    if (preview) {
+        const int keys[] = {AV_KEY_RIGHT, AV_KEY_RIGHT, AV_KEY_RIGHT,
+                            AV_KEY_RIGHT, AV_KEY_RIGHT, AV_KEY_ESC};
+        scripted s = {.keys = keys, .n = sizeof(keys) / sizeof(keys[0])};
+        av_io io = {.paint = paint, .wait_key = key, .ctx = &s};
+        wb_ui_run(&demo, 1, &io);
+        puts("Captured saved-aircraft software screens");
+        return 0;
+    }
     for (size_t i = 0; i < len; i++)
         assert(wb_parse(&p, bytes, i, error, sizeof(error)) < 0);
     bytes[len - 1] ^= 1;
@@ -262,7 +343,9 @@ int main(int argc, char **argv) {
     bytes[len - 1] ^= 1;
     calculations();
     interior_violation();
+    worksheet_settings();
     ui();
+    worksheet_ui();
     puts("W&B math, continuous path, parser and keyboard UI tests ok");
     return 0;
 }
