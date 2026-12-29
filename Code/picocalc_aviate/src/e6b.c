@@ -40,6 +40,9 @@ int e6b_wind_triangle(double tas_kt, double course_deg, double wind_from_deg,
     if (!out) {
         return fail(err, errlen, "no output");
     }
+    if (!isfinite(tas_kt) || !isfinite(course_deg) || !isfinite(wind_from_deg) || !isfinite(wind_kt)) {
+        return fail(err, errlen, "wind inputs must be finite");
+    }
     if (tas_kt <= 0.0) {
         return fail(err, errlen, "TAS must be positive");
     }
@@ -63,7 +66,7 @@ int e6b_wind_triangle(double tas_kt, double course_deg, double wind_from_deg,
 
     wca = asin(s) * (180.0 / PI);
     gs = tas_kt * cos(wca * (PI / 180.0)) - wind_kt * cos(ang);
-    if (gs <= 0.0) {
+    if (!isfinite(gs) || !isfinite(wca) || gs <= 0.0) {
         return fail(err, errlen, "groundspeed is not positive");
     }
 
@@ -207,6 +210,9 @@ int e6b_runway_wind(double runway_deg, double wind_from_deg, double wind_kt,
 
     if (!headwind_kt || !crosswind_kt) {
         return fail(err, errlen, "no output");
+    }
+    if (!isfinite(runway_deg) || !isfinite(wind_from_deg) || !isfinite(wind_kt)) {
+        return fail(err, errlen, "wind inputs must be finite");
     }
     if (wind_kt < 0.0) {
         return fail(err, errlen, "wind speed cannot be negative");

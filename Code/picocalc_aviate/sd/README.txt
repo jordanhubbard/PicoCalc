@@ -37,3 +37,22 @@ charts. Climb/cruise charts remain 1800 lb and ISA only. The full-oil loading
 baseline already includes unusable fuel; do not add these twice.
 Seat arms default to annotations supplied in the POH; confirm actual positions.
 See SOURCES.TXT for the 1326-to-1340 lb full-oil calculation and source history.
+SAVED-AIRCRAFT WEIGHT & BALANCE
+Press Esc, then 4 for Aircraft / Your load / Fuel / Results / CG envelope.
+Copy private N198JJ.WBP and N74628.WBP offline snapshots into AVIATE/.
+These are separate from ACP performance packs. Import them from the existing
+Aviation catalog with tools/wb_import.py; see WEIGHT_BALANCE.md in the source.
+Left/right changes page; up/down selects a field; digits replace its value.
+Enter commits and advances. Loads stay in RAM until power off.
+Enter each tank's ramp gallons, taxi burn and trip burn (excluding taxi).
+Workbook snapshots instead use takeoff fuel only, after taxi, and mark other
+phases and burn checks not assessed. Setup holds oil quantity and any required
+actual seat-position arm; normal/acrobatic is 0/1 when supported.
+Profiles are offline snapshots. Verify current aircraft records and limits.
+
+Graphical E6B: HDG/GS has a wind triangle; XWIND has a runway compass.
+Up/down selects inputs; digits replace; left/right changes function.
+Wind is entered FROM; orange arrows show airflow TO. Use the same bearing
+reference for all angles. W&B Setup: F/A chooses sourced Forward/Aft seat
+arm presets when available; typing a numeric arm enters a manual value.
+Select the actual seat position before using the W&B results.

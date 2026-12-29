@@ -3,6 +3,7 @@
 #include "e6b.h"
 #include "keys.h"
 #include "plan.h"
+#include "wind_graph.h"
 
 #include <math.h>
 #include <stdarg.h>
@@ -32,6 +33,8 @@ typedef struct {
     int pack_i;
     int configured_pack;
     const av_io *io;
+    const wb_profile *wb_profiles;
+    int n_wb_profiles;
 
     int page;
     int sub;
@@ -209,7 +212,7 @@ static int commit_edit(void) {
         return -1;
     }
     v = strtod(A.edit, &end);
-    if (end == A.edit || (end && *end != 0)) {
+    if (end == A.edit || (end && *end != 0) || !isfinite(v)) {
         set_status(1, "bad number");
         return -1;
     }
@@ -326,6 +329,8 @@ static void bind_current(void) {
             A.nfields = 3;
             break;
         case P_WB:
+            if (A.n_wb_profiles > 0)
+                break;
             bind_num(0, "Fuel gal", &A.wb_fuel, 1);
             bind_num(1, "Pilot lb", &A.wb_pilot, 0);
             bind_num(2, "Pilot arm", &A.wb_parm, 1);
@@ -635,6 +640,8 @@ static void compute_perf(void) {
         break;
     }
     case P_WB: {
+        if (A.n_wb_profiles > 0)
+            break;
         av_wb_in in;
         av_wb_out wb;
         memset(&in, 0, sizeof(in));
@@ -768,6 +775,63 @@ static void paint_e6b_fields(av_screen *s, int row0) {
     }
 }
 
+static void paint_wind(av_screen *s) {
+    int triangle = A.sub == E_WIND;
+    if (!A.status_bad) {
+        if (triangle) {
+            e6b_wind w;
+            char error[64];
+            e6b_wind_triangle(A.wind_tas, A.wind_crs, A.wind_from, A.wind_kt, &w, error,
+                              sizeof(error));
+            line(s, 3, AV_STYLE_GOOD, "HDG %03.0f deg     GS %.1f kt", w.heading_deg, w.gs_kt);
+            line(s, 4, AV_STYLE_NORM, "WCA %+.1f deg    XW %.1f kt %s", w.wca_deg,
+                 fabs(w.crosswind_kt),
+                 w.crosswind_kt > .05    ? "R"
+                 : w.crosswind_kt < -.05 ? "L"
+                                         : "");
+            av_wind_triangle_graph(s, A.wind_tas, A.wind_crs, A.wind_from, A.wind_kt);
+        } else {
+            double hw, xw;
+            char error[64];
+            e6b_runway_wind(A.xw_rwy, A.xw_from, A.xw_kt, &hw, &xw, error, sizeof(error));
+            line(s, 3, hw < -.05 ? AV_STYLE_WARN : AV_STYLE_NORM, "%s %.1f kt",
+                 hw < -.05 ? "TAILWIND" : "HEADWIND", fabs(hw));
+            line(s, 4, AV_STYLE_NORM, "CROSSWIND %.1f kt %s", fabs(xw),
+                 xw > .05    ? "from RIGHT"
+                 : xw < -.05 ? "from LEFT"
+                             : "");
+            av_crosswind_graph(s, A.xw_rwy, A.xw_from, A.xw_kt);
+        }
+    } else {
+        line(s, 3, AV_STYLE_WARN, "CHECK INPUTS");
+        line(s, 10, AV_STYLE_DIM, "No valid diagram");
+    }
+    memcpy(s->text[6] + 24, "SET", 3);
+    for (int i = 0; i < A.nfields; i++) {
+        char shown[16], panel[17];
+        if (i == A.field)
+            snprintf(shown, sizeof(shown), "%s", A.edit);
+        else
+            format_num(shown, sizeof(shown), *A.fields[i].num, A.fields[i].prec);
+        snprintf(panel, sizeof(panel), "%-15.15s",
+                 i == (triangle ? 2 : 1) ? "WIND FROM" : A.fields[i].label);
+        memcpy(s->text[7 + 2 * i] + 24, panel, 15);
+        snprintf(panel, sizeof(panel), "%c %8.8s %s", i == A.field ? '>' : ' ', shown,
+                 A.fields[i].unit);
+        memcpy(s->text[8 + 2 * i] + 24, panel, strlen(panel));
+        s->style[8 + 2 * i] = i == A.field ? AV_STYLE_SEL : AV_STYLE_NORM;
+    }
+    line(s, 18, AV_STYLE_DIM, "North up | wind entered FROM");
+    line(s, 19, AV_STYLE_NORM,
+         triangle ? "a Air (cyan)  g Ground (green)" : "# Runway  g Along  a Across");
+    line(s, 20, AV_STYLE_NORM, "w Orange arrow: air moves TO");
+    line(s, 21, AV_STYLE_DIM,
+         triangle       ? "Triangle auto-scales; speeds in kt"
+         : A.xw_kt == 0 ? "CALM: no wind arrow"
+                        : "Compass shows wind direction");
+    line(s, 22, AV_STYLE_DIM, "Use same angle reference for all inputs");
+}
+
 static void paint_fields(av_screen *s, int row0) {
     int i;
 
@@ -868,6 +932,7 @@ static void paint_home(av_screen *s) {
     line(s, 3, AV_STYLE_NORM, "1  E6B flight computer");
     line(s, 4, AV_STYLE_NORM, "2  Aircraft performance");
     line(s, 5, AV_STYLE_NORM, "3  Flight plan");
+    line(s, 6, AV_STYLE_NORM, "4  Weight & balance");
     if (p) {
         line(s, 7, AV_STYLE_NORM, "Aircraft %s", p->ident);
         line(s, 8, AV_STYLE_NORM, "%s", p->name);
@@ -920,7 +985,7 @@ static void paint(av_screen *s) {
     blank(s);
     if (A.page == PAGE_HOME) {
         snprintf(title, sizeof(title), "AVIATE");
-        help = "1 2 3 or F1-F3   Q quit";
+        help = "1 2 3 4 or F1-F3   Q quit";
         paint_home(s);
     } else if (A.page == PAGE_E6B) {
         snprintf(title, sizeof(title), "E6B  %-8s              %d/%d", e6b_name(A.sub), A.sub + 1,
@@ -928,6 +993,9 @@ static void paint(av_screen *s) {
         help = A.sub == E_CALC ? "<> function   ESC menu" : "digits replace   <> function";
         if (A.sub == E_CALC) {
             paint_calc(s);
+        } else if (A.sub == E_WIND || A.sub == E_XW) {
+            paint_wind(s);
+            help = "up/down field  <> function  ESC menu";
         } else {
             paint_results(s, field_row);
             result_row = field_row + A.nresults + 1;
@@ -946,6 +1014,11 @@ static void paint(av_screen *s) {
             paint_perf_identity(s);
             if (A.sub == P_LIM) {
                 paint_results(s, 4);
+            } else if (A.sub == P_WB && A.n_wb_profiles > 0) {
+                line(s, 5, AV_STYLE_NORM, "Saved-aircraft weight & balance");
+                line(s, 7, AV_STYLE_DIM, "Choose the exact tail in the workspace.");
+                line(s, 9, AV_STYLE_NORM, "ENTER opens saved W&B profiles");
+                help = "ENTER saved W&B   <> performance page";
             } else {
                 paint_fields(s, 4);
                 paint_results(s, 4 + A.nfields + 1);
@@ -1206,6 +1279,14 @@ static int handle(int key) {
     if (A.page == PAGE_HOME && (key == 'Q' || key == AV_KEY_ESC)) {
         return 1;
     }
+    if (A.page == PAGE_HOME && key == '4') {
+        wb_ui_run(A.wb_profiles, A.n_wb_profiles, A.io);
+        return 0;
+    }
+    if (A.page == PAGE_PERF && A.sub == P_WB && A.n_wb_profiles > 0 && key == AV_KEY_ENTER) {
+        wb_ui_run(A.wb_profiles, A.n_wb_profiles, A.io);
+        return 0;
+    }
     if (key == AV_KEY_ESC) {
         abandon_edit();
         if (A.page == PAGE_PLAN && A.sub == L_EDIT) {
@@ -1398,15 +1479,18 @@ static void init_models(void) {
     A.calc_fresh = 1;
 }
 
-void av_ui_run(const acp_pack *packs, int npacks, const av_io *io) {
+void av_ui_run(const acp_pack *packs, int npacks, const wb_profile *profiles, int nprofiles,
+               const av_io *io) {
     init_models();
     A.configured_pack = -1;
     A.packs = packs;
     A.npacks = npacks;
     A.io = io;
+    A.wb_profiles = profiles;
+    A.n_wb_profiles = nprofiles;
     enter_page(PAGE_E6B, E_WIND);
     for (;;) {
-        av_screen screen;
+        static av_screen screen;
         int key;
 
         recompute();

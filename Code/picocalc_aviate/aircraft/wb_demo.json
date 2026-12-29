@@ -1,0 +1,33 @@
+{
+  "schema": "aviate/wb@1",
+  "registration": "DEMO",
+  "name": "Synthetic loading example",
+  "basis": "Synthetic test data. Not an aircraft.",
+  "empty_weight_lb": 1500,
+  "empty_moment_lb_in": 60000,
+  "weight_limits": {
+    "ramp_lb": 2400,
+    "takeoff_lb": 2400,
+    "landing_lb": 2400,
+    "not_applicable": {"zero_fuel_lb": "Synthetic example has no separate zero-fuel limit"}
+  },
+  "minimum_crew": 1,
+  "stations": [
+    {"station_id": "pilot", "name": "Pilot", "kind": "occupant", "arm_in": 37, "maximum_weight_lb": 300, "crew": true, "required": true},
+    {"station_id": "copilot", "name": "Front passenger", "kind": "occupant", "arm_in": 37, "maximum_weight_lb": 300},
+    {"station_id": "rear", "name": "Rear passenger", "kind": "occupant", "arm_in": 73, "maximum_weight_lb": 300},
+    {"station_id": "bag", "name": "Baggage", "kind": "baggage", "arm_in": 95, "maximum_weight_lb": 120}
+  ],
+  "fuel_tanks": [
+    {"tank_id": "left", "name": "Left tank", "usable_capacity_gal": 20, "density_lb_per_gal": 6, "arm_in": 48},
+    {"tank_id": "right", "name": "Right tank", "usable_capacity_gal": 20, "density_lb_per_gal": 6, "arm_in": 48}
+  ],
+  "envelope": [
+    {"weight_lb": 1500, "forward_in": 35, "aft_in": 47.5},
+    {"weight_lb": 1950, "forward_in": 35, "aft_in": 47.5},
+    {"weight_lb": 2400, "forward_in": 41, "aft_in": 47.5}
+  ],
+  "fuel_loading_rules": [
+    {"name": "Left / right imbalance", "tank_ids": ["left", "right"], "maximum_imbalance_gal": 5}
+  ]
+}

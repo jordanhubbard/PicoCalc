@@ -7,3 +7,9 @@ image/
 .deps/
 aircraft/*.ACP
 .DS_Store
+test_wb
+*.WBP
+*.snapshot.json
+__pycache__/
+
+/test_e6b_ui
