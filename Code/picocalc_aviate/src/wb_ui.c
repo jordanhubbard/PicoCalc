@@ -191,6 +191,13 @@ static void paint_setup(av_screen *s, const wb_profile *p, wb_load *l) {
             l->acrobatic ? "Acrobatic; no baggage" : "Normal");
     if (p->missing_arms & ~l->arm_set)
         row(s, 20, AV_STYLE_WARN, "Enter actual seat-position arm");
+    int selected_arm = arm_field(p, W.field);
+    if (selected_arm >= 0 && (p->seat_arms & (1 << selected_arm))) {
+        row(s, 5, AV_STYLE_DIM, "F: Forward  A: Aft  type: manual arm");
+        row(s, 11, AV_STYLE_DIM, "Chart approx: Forward %.1f  Aft %.1f in",
+            p->forward_arm[selected_arm], p->aft_arm[selected_arm]);
+        row(s, 12, AV_STYLE_DIM, "Select actual position; SL448 p.2");
+    }
     row(s, 22, AV_STYLE_DIM, "Recorded empty pair is unchanged");
 }
 static void paint_load(av_screen *s, const wb_profile *p, wb_load *l) {
@@ -555,6 +562,17 @@ void wb_ui_run(const wb_profile *profiles, int np, const av_io *io) {
         }
         if (!p || !count(p))
             continue;
+        int selected_arm = W.tab == SETUP ? arm_field(p, W.field) : -1;
+        if (selected_arm >= 0 && (p->seat_arms & (1 << selected_arm)) &&
+            (key == 'f' || key == 'F' || key == 'a' || key == 'A')) {
+            int forward = key == 'f' || key == 'F';
+            l->arm[selected_arm] =
+                forward ? p->forward_arm[selected_arm] : p->aft_arm[selected_arm];
+            l->arm_set |= 1 << selected_arm;
+            W.message[0] = 0;
+            load_edit(l);
+            continue;
+        }
         if (key == AV_KEY_ENTER || key == AV_KEY_UP || key == AV_KEY_DOWN) {
             if (commit(l))
                 continue;

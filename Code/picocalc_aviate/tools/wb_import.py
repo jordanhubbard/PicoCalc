@@ -268,6 +268,24 @@ def encode(profile, identity=None):
             ],
             *([0] * (4 - len(fuel))),
         )
+    seat_arms = 0
+    endpoints = []
+    for i in range(12):
+        pair = stations[i].get("seat_arm_presets") if i < len(stations) else None
+        if pair is not None:
+            require(
+                stations[i].get("editable_arm"), "seat presets require editable arm"
+            )
+            forward = num(pair["forward_in"], "forward arm", 1e-9, 1e5)
+            aft = num(pair["aft_in"], "aft arm", 1e-9, 1e5)
+            require(forward < aft, "invalid seat arm endpoints")
+            seat_arms |= 1 << i
+            endpoints.extend((forward, aft))
+        else:
+            endpoints.extend((0, 0))
+    if seat_arms:
+        version = 3
+        body += struct.pack("<H24d", seat_arms, *endpoints)
     require(len(body) + 12 <= MAX_BYTES, "profile exceeds 8 KB device bound")
     return b"WBP1" + struct.pack(
         "<HHI", len(body) + 12, version, zlib.crc32(body)

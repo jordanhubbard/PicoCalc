@@ -315,6 +315,34 @@ static void worksheet_ui(void) {
     assert(s.last.graph.npath == 1 && s.last.graph.phase_mask == (1 << WB_TAKEOFF));
     assert(strstr(s.last.text[22], "acrobatic"));
 }
+static void seat_preset_ui(void) {
+    wb_profile p = demo;
+    memset(p.fingerprint, 'b', 64);
+    p.fingerprint[64] = 0;
+    p.editable_arms = p.missing_arms = p.seat_arms = 1;
+    p.forward_arm[0] = 13;
+    p.aft_arm[0] = 16;
+    assert(!wb_validate(&p, error, sizeof(error)));
+    const int keys[] = {AV_KEY_ENTER, 'f', 'A', '1', '4', '.', '5', AV_KEY_ENTER, AV_KEY_ESC};
+    scripted s = {.keys = keys, .n = sizeof(keys) / sizeof(keys[0]), .no_capture = 1};
+    av_io io = {.paint = paint, .wait_key = key, .ctx = &s};
+    wb_ui_run(&p, 1, &io);
+    assert(s.index == s.n);
+    assert(strstr(s.last.text[7], "14.500"));
+    assert(strstr(s.last.text[11], "Forward 13.0  Aft 16.0"));
+    const int forward[] = {AV_KEY_ENTER, 'F', AV_KEY_ESC};
+    s = (scripted){.keys = forward, .n = sizeof(forward) / sizeof(forward[0]), .no_capture = 1};
+    wb_ui_run(&p, 1, &io);
+    assert(strstr(s.last.text[7], "13.000"));
+    const int aft[] = {AV_KEY_ENTER, 'a', AV_KEY_ESC};
+    s = (scripted){.keys = aft, .n = sizeof(aft) / sizeof(aft[0]), .no_capture = 1};
+    wb_ui_run(&p, 1, &io);
+    assert(strstr(s.last.text[7], "16.000"));
+    p.aft_arm[0] = 12;
+    assert(wb_validate(&p, error, sizeof(error)) < 0);
+    p.aft_arm[0] = NAN;
+    assert(wb_validate(&p, error, sizeof(error)) < 0);
+}
 int main(int argc, char **argv) {
     uint8_t bytes[WB_MAX_BYTES];
     size_t len;
@@ -346,6 +374,7 @@ int main(int argc, char **argv) {
     worksheet_settings();
     ui();
     worksheet_ui();
+    seat_preset_ui();
     puts("W&B math, continuous path, parser and keyboard UI tests ok");
     return 0;
 }

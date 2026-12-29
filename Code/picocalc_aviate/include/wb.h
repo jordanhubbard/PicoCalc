@@ -78,6 +78,9 @@ typedef struct {
     wb_oil oil;
     double acro_maximum;
     double default_station[WB_STATIONS], default_fuel[WB_TANKS];
+    /* WBP1 version 3: optional chart-derived seat endpoint arms. */
+    uint16_t seat_arms;
+    double forward_arm[WB_STATIONS], aft_arm[WB_STATIONS];
 } wb_profile;
 
 typedef struct {

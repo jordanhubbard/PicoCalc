@@ -91,6 +91,13 @@ int wb_validate(const wb_profile *p, char *err, int n) {
         !number(p->acro_maximum, 1e6) || p->acro_maximum < 0 ||
         (p->acro_maximum && p->maximum[WB_TAKEOFF] < p->acro_maximum))
         return fail(err, n, "invalid worksheet settings");
+    if (p->seat_arms & ~p->editable_arms)
+        return fail(err, n, "seat presets require editable arms");
+    for (i = 0; i < p->nstations; i++)
+        if ((p->seat_arms & (1 << i)) &&
+            (!number(p->forward_arm[i], 1e5) || !number(p->aft_arm[i], 1e5) ||
+             p->forward_arm[i] <= 0 || p->aft_arm[i] <= p->forward_arm[i]))
+            return fail(err, n, "invalid seat arm presets");
     for (i = 0; i < p->nstations; i++)
         if (!number(p->default_station[i], 1e6) || p->default_station[i] < 0)
             return fail(err, n, "invalid saved station load");
@@ -164,7 +171,7 @@ int wb_parse(wb_profile *p, const uint8_t *data, size_t size, char *err, int n) 
     if (word(&r) != size)
         return fail(err, n, "unsupported WBP1 header");
     version = word(&r);
-    if (version != 1 && version != 2)
+    if (version != 1 && version != 2 && version != 3)
         return fail(err, n, "unsupported WBP1 version");
     stored = (uint32_t)data[8] | ((uint32_t)data[9] << 8) | ((uint32_t)data[10] << 16) |
              ((uint32_t)data[11] << 24);
@@ -228,7 +235,7 @@ int wb_parse(wb_profile *p, const uint8_t *data, size_t size, char *err, int n) 
         p->rules[i].members = byte(&r);
         p->rules[i].maximum = real(&r);
     }
-    if (version == 2) {
+    if (version >= 2) {
         p->scope = byte(&r);
         p->editable_arms = word(&r);
         p->missing_arms = word(&r);
@@ -245,6 +252,13 @@ int wb_parse(wb_profile *p, const uint8_t *data, size_t size, char *err, int n) 
             p->default_station[i] = real(&r);
         for (i = 0; i < WB_TANKS; i++)
             p->default_fuel[i] = real(&r);
+    }
+    if (version >= 3) {
+        p->seat_arms = word(&r);
+        for (i = 0; i < WB_STATIONS; i++) {
+            p->forward_arm[i] = real(&r);
+            p->aft_arm[i] = real(&r);
+        }
     }
     if (r.bad || r.p != r.end)
         return fail(err, n, "truncated or extra profile data");

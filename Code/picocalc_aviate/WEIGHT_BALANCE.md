@@ -47,8 +47,18 @@ links, or recalculate Excel. Changed layouts or inconsistent cached totals are
 refused for review. A source arithmetic flag remains visible on the aircraft and
 results pages.
 
-N198JJ's pilot arm is an intentionally blank input in `Garmin setup!C22`; enter
-the actual front-seat position arm on Setup before calculating. Its licensed
+N198JJ's active pilot arm is `Garmin setup!C22`. The updated workbook uses the
+explicit seat selector at C73, approximate Forward/Aft reference arms at C74:C75,
+and manual entry at C76. The saved selection remains unselected. On PicoCalc Setup,
+select the pilot-arm field and press **F** for Forward, **A** for Aft, or type a
+manual arm and press Enter. There is no automatic seat-position choice.
+
+The approximate +13.0 in Forward and +16.0 in Aft values are read from the labeled
+pilot lines on American Champion [SL448, May 21 2018, p.2](https://www.americanchampionaircraft.com/_files/ugd/a61c16_8976c3af263c48d4a0625f52d73ceb16.pdf).
+Its 8KCAB 180 HP serial range includes this aircraft. They are graph readings,
+not printed numerical specifications. The TCDS A21CE front-seat station is +14 in;
+that nominal station does not identify the actual adjustable seat position.
+Confirm the actual position and aircraft AFM before choosing an arm. Its licensed
 empty pair and drainable-oil addition remain separate. N74628 uses the recorded
 empty pair and the workbook's owner-confirmed oil quantity already included in
 that record. The imports use the exact passenger/baggage arms supplied in their
@@ -97,8 +107,9 @@ fuel quantity bases, stale bindings, and profiles exceeding device bounds.
 Unknown optional phase/station limits remain unknown. Catalog assessments report
 incomplete data; workbook assessments explicitly leave checks outside the sheet's
 scope unassessed. Explicit not-applicable phase limits retain that distinction.
-The device reads both WBP1 version 1 and version 2. Version 2 adds setup, oil,
-category, scope and saved-load metadata; install the matching firmware.
+The device reads WBP1 versions 1, 2 and 3. Version 2 adds setup, oil,
+category, scope and saved-load metadata. Version 3 appends a station mask and
+Forward/Aft arm pairs for optional seat presets; install the matching firmware.
 
 ## Run and install
 

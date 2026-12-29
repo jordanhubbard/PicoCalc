@@ -194,6 +194,55 @@ class WorkbookTests(unittest.TestCase):
             self.assertAlmostEqual(result["phase"][1]["moment"], 15520)
             self.assertEqual(source["audit"]["source_check"], "Review source")
 
+    def test_seat_presets_and_cached_selection(self):
+        for choice, arm in (
+            ("Select", None),
+            ("Forward", 13),
+            ("Aft", 16),
+            ("Manual", 14.5),
+        ):
+            sheets = decathlon_fixture()
+            sheets["Garmin setup"].update(
+                {
+                    "B73": "Actual pilot seat position",
+                    "C73": choice,
+                    "C74": 13,
+                    "C75": 16,
+                    "C76": 14.5,
+                    "C22": arm,
+                }
+            )
+            if arm is None:
+                del sheets["Garmin setup"]["C22"]
+            with self.subTest(choice=choice), tempfile.TemporaryDirectory() as tmp:
+                p, _, target = self.convert(tmp, "N198JJ", sheets)
+                self.assertEqual(int.from_bytes(target.read_bytes()[6:8], "little"), 3)
+                self.assertEqual(p["stations"][0]["seat_arm_presets"]["aft_in"], 16)
+                args = [
+                    str(ROOT / "aviate"),
+                    "wb-calc",
+                    str(target),
+                    "180",
+                    "0",
+                    "0",
+                    "0",
+                    "0",
+                    "0",
+                ]
+                result = subprocess.run(args, text=True, capture_output=True, check=False)
+                if arm is None:
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn("missing station arm", result.stderr)
+                else:
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertAlmostEqual(
+                        json.loads(result.stdout)["phase"][1]["moment"],
+                        11920 + 180 * arm,
+                    )
+                sheets["Garmin setup"]["C22"] = 99
+                with self.assertRaisesRegex(ValueError, "cache disagrees"):
+                    self.convert(tmp, "N198JJ", sheets)
+
     def test_recorded_oil_and_saved_load_match(self):
         with tempfile.TemporaryDirectory() as tmp:
             p, source, target = self.convert(tmp, "N74628", tiger_fixture())

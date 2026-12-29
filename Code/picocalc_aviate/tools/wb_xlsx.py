@@ -262,6 +262,31 @@ def decathlon(b):
             "fuel_gal": [fuel_lb / fuel_density if fuel_lb is not None else 0],
         },
     }
+    if b.cell(setup, "B73") == "Actual pilot seat position":
+        forward, aft_arm = (b.number(setup, c) for c in ("C74", "C75"))
+        require(0 < forward < aft_arm, "invalid pilot seat arm endpoints")
+        selection = b.cell(setup, "C73")
+        require(
+            selection in (None, "Select", "Forward", "Aft", "Manual"),
+            "invalid pilot seat position selection",
+        )
+        manual = b.number(setup, "C76", optional=True)
+        expected = {"Forward": forward, "Aft": aft_arm, "Manual": manual}.get(selection)
+        require(expected is None or 0 < expected <= 1e5, "invalid manual pilot arm")
+        require(
+            (expected is None and pilot_arm is None)
+            or (
+                expected is not None
+                and pilot_arm is not None
+                and math.isclose(expected, pilot_arm, abs_tol=1e-8)
+            ),
+            "pilot arm cache disagrees with seat selection; recalculate workbook",
+        )
+        profile["stations"][0]["seat_arm_presets"] = {
+            "forward_in": forward,
+            "aft_in": aft_arm,
+            "source": "American Champion SL448 p.2; chart-derived approximate arms",
+        }
     return profile, {
         "date": date,
         "recorded_empty_lb": empty,
