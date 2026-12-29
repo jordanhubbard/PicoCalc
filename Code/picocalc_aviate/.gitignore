@@ -11,3 +11,5 @@ test_wb
 *.WBP
 *.snapshot.json
 __pycache__/
+
+/test_e6b_ui

@@ -18,6 +18,7 @@ pico_sdk_init()
 set(AVIATE_SOURCES
     src/main_pico.c
     src/e6b.c
+    src/wind_graph.c
     src/acp.c
     src/plan.c
     src/fat.c

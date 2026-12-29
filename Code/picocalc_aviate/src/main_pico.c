@@ -32,7 +32,7 @@ static void plot_line(av_pixel a, av_pixel b, int color) {
         sy = a.y < b.y ? 1 : -1, e = dx + dy;
     for (;;) {
         int e2;
-        if (x >= 0 && x < 320 && y >= 84 && y <= 239)
+        if (x >= 0 && x < 320 && y >= 0 && y < 320)
             draw_rect_spi(x, y, x, y, color);
         if (x == b.x && y == b.y)
             break;
@@ -93,6 +93,22 @@ static void plot_graph(const av_graph *g) {
         a.y += 6;
         b.y -= 6;
         plot_line(a, b, ORANGE);
+    }
+}
+
+static void plot_drawing(const av_drawing *d) {
+    static const int ink[] = {GRAY, WHITE, CYAN, GREEN, ORANGE, CERULEAN};
+    if (!d->nlines)
+        return;
+    draw_rect_spi(d->top_left.x, d->top_left.y, d->bottom_right.x, d->bottom_right.y, BLACK);
+    for (int i = 0; i < d->nlines; i++)
+        plot_line(d->lines[i].a, d->lines[i].b, ink[d->lines[i].ink]);
+    for (int i = 0; i < d->nlabels; i++) {
+        const av_graph_label *l = &d->labels[i];
+        lcd_set_colors(ink[l->ink], BLACK);
+        lcd_set_cursor(l->at.x / 8, l->at.y / 12);
+        for (const char *c = l->text; *c; c++)
+            lcd_putc(0, (uint8_t)*c);
     }
 }
 
@@ -179,6 +195,7 @@ static void paint(void *ctx, const av_screen *screen) {
     }
     if (screen->graph.enabled)
         plot_graph(&screen->graph);
+    plot_drawing(&screen->drawing);
 }
 
 static int aux(void *ctx, char *buf, int n) {

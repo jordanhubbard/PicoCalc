@@ -49,3 +49,10 @@ Workbook snapshots instead use takeoff fuel only, after taxi, and mark other
 phases and burn checks not assessed. Setup holds oil quantity and any required
 actual seat-position arm; normal/acrobatic is 0/1 when supported.
 Profiles are offline snapshots. Verify current aircraft records and limits.
+
+Graphical E6B: HDG/GS has a wind triangle; XWIND has a runway compass.
+Up/down selects inputs; digits replace; left/right changes function.
+Wind is entered FROM; orange arrows show airflow TO. Use the same bearing
+reference for all angles. W&B Setup: F/A chooses sourced Forward/Aft seat
+arm presets when available; typing a numeric arm enters a manual value.
+Select the actual seat position before using the W&B results.

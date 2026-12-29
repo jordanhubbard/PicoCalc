@@ -3,6 +3,7 @@
 #include "e6b.h"
 #include "keys.h"
 #include "plan.h"
+#include "wind_graph.h"
 
 #include <math.h>
 #include <stdarg.h>
@@ -211,7 +212,7 @@ static int commit_edit(void) {
         return -1;
     }
     v = strtod(A.edit, &end);
-    if (end == A.edit || (end && *end != 0)) {
+    if (end == A.edit || (end && *end != 0) || !isfinite(v)) {
         set_status(1, "bad number");
         return -1;
     }
@@ -774,6 +775,63 @@ static void paint_e6b_fields(av_screen *s, int row0) {
     }
 }
 
+static void paint_wind(av_screen *s) {
+    int triangle = A.sub == E_WIND;
+    if (!A.status_bad) {
+        if (triangle) {
+            e6b_wind w;
+            char error[64];
+            e6b_wind_triangle(A.wind_tas, A.wind_crs, A.wind_from, A.wind_kt, &w, error,
+                              sizeof(error));
+            line(s, 3, AV_STYLE_GOOD, "HDG %03.0f deg     GS %.1f kt", w.heading_deg, w.gs_kt);
+            line(s, 4, AV_STYLE_NORM, "WCA %+.1f deg    XW %.1f kt %s", w.wca_deg,
+                 fabs(w.crosswind_kt),
+                 w.crosswind_kt > .05    ? "R"
+                 : w.crosswind_kt < -.05 ? "L"
+                                         : "");
+            av_wind_triangle_graph(s, A.wind_tas, A.wind_crs, A.wind_from, A.wind_kt);
+        } else {
+            double hw, xw;
+            char error[64];
+            e6b_runway_wind(A.xw_rwy, A.xw_from, A.xw_kt, &hw, &xw, error, sizeof(error));
+            line(s, 3, hw < -.05 ? AV_STYLE_WARN : AV_STYLE_NORM, "%s %.1f kt",
+                 hw < -.05 ? "TAILWIND" : "HEADWIND", fabs(hw));
+            line(s, 4, AV_STYLE_NORM, "CROSSWIND %.1f kt %s", fabs(xw),
+                 xw > .05    ? "from RIGHT"
+                 : xw < -.05 ? "from LEFT"
+                             : "");
+            av_crosswind_graph(s, A.xw_rwy, A.xw_from, A.xw_kt);
+        }
+    } else {
+        line(s, 3, AV_STYLE_WARN, "CHECK INPUTS");
+        line(s, 10, AV_STYLE_DIM, "No valid diagram");
+    }
+    memcpy(s->text[6] + 24, "SET", 3);
+    for (int i = 0; i < A.nfields; i++) {
+        char shown[16], panel[17];
+        if (i == A.field)
+            snprintf(shown, sizeof(shown), "%s", A.edit);
+        else
+            format_num(shown, sizeof(shown), *A.fields[i].num, A.fields[i].prec);
+        snprintf(panel, sizeof(panel), "%-15.15s",
+                 i == (triangle ? 2 : 1) ? "WIND FROM" : A.fields[i].label);
+        memcpy(s->text[7 + 2 * i] + 24, panel, 15);
+        snprintf(panel, sizeof(panel), "%c %8.8s %s", i == A.field ? '>' : ' ', shown,
+                 A.fields[i].unit);
+        memcpy(s->text[8 + 2 * i] + 24, panel, strlen(panel));
+        s->style[8 + 2 * i] = i == A.field ? AV_STYLE_SEL : AV_STYLE_NORM;
+    }
+    line(s, 18, AV_STYLE_DIM, "North up | wind entered FROM");
+    line(s, 19, AV_STYLE_NORM,
+         triangle ? "a Air (cyan)  g Ground (green)" : "# Runway  g Along  a Across");
+    line(s, 20, AV_STYLE_NORM, "w Orange arrow: air moves TO");
+    line(s, 21, AV_STYLE_DIM,
+         triangle       ? "Triangle auto-scales; speeds in kt"
+         : A.xw_kt == 0 ? "CALM: no wind arrow"
+                        : "Compass shows wind direction");
+    line(s, 22, AV_STYLE_DIM, "Use same angle reference for all inputs");
+}
+
 static void paint_fields(av_screen *s, int row0) {
     int i;
 
@@ -935,6 +993,9 @@ static void paint(av_screen *s) {
         help = A.sub == E_CALC ? "<> function   ESC menu" : "digits replace   <> function";
         if (A.sub == E_CALC) {
             paint_calc(s);
+        } else if (A.sub == E_WIND || A.sub == E_XW) {
+            paint_wind(s);
+            help = "up/down field  <> function  ESC menu";
         } else {
             paint_results(s, field_row);
             result_row = field_row + A.nresults + 1;

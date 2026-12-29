@@ -5,7 +5,7 @@ CC ?= cc
 CFLAGS ?= -std=c11 -Wall -Wextra -Werror -O2 -Iinclude
 LDFLAGS ?= -lm
 
-CORE := src/e6b.c src/acp.c src/plan.c src/fat.c
+CORE := src/wind_graph.c src/e6b.c src/acp.c src/plan.c src/fat.c
 WB := src/wb.c src/wb_ui.c
 PACK := aircraft/avex_demo.acp
 REAL_PACKS := aircraft/8KCAB.ACP aircraft/AA5B.ACP aircraft/N198JJ.ACP
@@ -29,15 +29,19 @@ test_aviate: $(PACK) $(EMBED) test/test_aviate.c $(wildcard include/*.h) $(CORE)
 aviate: $(PACK) $(EMBED) src/main_host.c src/ui.c $(wildcard include/*.h) $(CORE) $(WB)
 	$(CC) $(CFLAGS) -o aviate src/main_host.c src/ui.c $(CORE) $(WB) $(EMBED) $(LDFLAGS)
 
-test: pack test_aviate aviate test_wb
+test: pack test_aviate aviate test_wb test_e6b_ui
 	./test_aviate $(PACK) $(REAL_PACKS)
 	python3 tools/poh_preprocess.py --self-test
 	python3 tools/wb_import.py --profile aircraft/wb_demo.json --out-dir .deps/wb-demo
 	./test_wb .deps/wb-demo/DEMO.WBP
+	./test_e6b_ui
 	python3 -m unittest discover -s test -p 'test_wb*.py'
 
 test_wb: test/test_wb.c $(WB) $(wildcard include/*.h)
 	$(CC) $(CFLAGS) -o $@ test/test_wb.c $(WB) $(LDFLAGS)
+
+test_e6b_ui: test/test_e6b_ui.c src/ui.c $(CORE) $(WB) $(wildcard include/*.h)
+	$(CC) $(CFLAGS) -o $@ test/test_e6b_ui.c src/ui.c $(CORE) $(WB) $(LDFLAGS)
 
 wb-demo: aviate
 	python3 tools/wb_import.py --profile aircraft/wb_demo.json --out-dir .deps/wb-demo
@@ -85,4 +89,4 @@ image: pack
 	@echo "SD tree is in image/SD"
 
 clean:
-	rm -rf build aviate test_aviate image $(PACK) $(EMBED)
+	rm -rf build aviate test_aviate test_wb test_e6b_ui image $(PACK) $(EMBED)

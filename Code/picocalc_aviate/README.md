@@ -2,7 +2,7 @@
 
 A PicoCalc image with four functions:
 
-1. A calculator with E6B pilot functions (wind, airspeed, altitude, time and fuel, crosswind, cloud-base rule of thumb, climb).
+1. A calculator with E6B pilot functions, including a graphical wind triangle and runway crosswind compass (plus airspeed, altitude, time and fuel, cloud-base rule of thumb, and climb).
 2. Aircraft performance from a compact pack: limits, takeoff, landing, climb, cruise, weight and balance.
 3. A flight plan of up to six legs, using that same pack for cruise TAS and fuel flow.
 4. An offline version of Aviation's saved-aircraft weight and balance workspace, with individual seats, baggage, per-tank fuel, phase results, and a graphical CG envelope.
@@ -15,6 +15,25 @@ The supplied W&B workbooks are also supported: their exact empty moments, oil
 bases, missing seat-arm inputs and takeoff-only assessment scope are preserved.
 
 The language model is not on the Pico. An RP2040 has 264 KB of RAM and a 320×320 screen (40×26 characters in the stock 8×12 font). `tools/poh_preprocess.py` runs on a computer, reads a POH or AFM as a PDF or as page images, and writes a few-kilobyte `ACP1` pack the device can interpolate. Every screen still says to check the current AFM. The built-in `AVEX` pack is synthetic and is not an airplane.
+
+## Graphical E6B
+
+The HDG/GS and XWIND pages include north-up vector diagrams and numeric results.
+Use up/down to select the input, type digits to replace it, and left/right to
+change function. Inputs and diagrams update as you type. Wind direction is
+**FROM**; the orange arrow shows the direction the air moves **TO**. Use the same
+angle reference for course/runway and wind: no magnetic/true conversion is applied.
+
+The wind triangle draws air velocity in cyan, ground velocity in green and the
+connecting wind velocity in orange, at a common automatic scale. The crosswind
+compass draws the runway, airflow, and along/across motion components. Numeric
+results distinguish headwind/tailwind and crosswind from the left/right. Calm
+wind has no wind arrow; invalid inputs suppress the diagram and explain the error.
+The terminal shows the same geometry with `a`, `g`, `w` and `#` symbols. These
+pages reuse the navigation conventions in Aviation's shared SDK `navigation/wind.ts`.
+
+`python3 tools/e6b_preview.py` produces four software previews with the stock font
+in `.deps/e6b-preview` (wind triangle, crosswind, tailwind and missing/invalid input).
 
 ## Host build
 

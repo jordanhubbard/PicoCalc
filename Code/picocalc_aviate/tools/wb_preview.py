@@ -129,6 +129,22 @@ def render(screen, font):
             x, y = g["failure"]
             line((x - 3, y - 3), (x + 3, y + 3), (255, 165, 0))
             line((x - 3, y + 3), (x + 3, y - 3), (255, 165, 0))
+    drawing = screen.get("drawing", {})
+    if drawing.get("lines"):
+        inks = [
+            (128, 128, 128),
+            (255, 255, 255),
+            (0, 255, 255),
+            (0, 255, 0),
+            (255, 165, 0),
+            (0, 128, 255),
+        ]
+        rect(*drawing["bounds"], (0, 0, 0))
+        for x0, y0, x1, y1, ink in drawing["lines"]:
+            line((x0, y0), (x1, y1), inks[ink])
+        for x, y, ink, text in drawing["labels"]:
+            for i, c in enumerate(text):
+                glyph(c, x + 8 * i, y, inks[ink], (0, 0, 0))
     return data
 
 
