@@ -47,6 +47,11 @@ LIMITS = [
     ("cg_forward_in", 17, 10, 5, 500),
     ("cg_aft_in", 18, 10, 5, 500),
     ("fuel_lb_per_gal", 19, 100, 5.0, 8.0),
+    ("max_aerobatic_lb", 20, 1, 100, 32767),
+    ("pilot_arm_in", 21, 10, 0, 500),
+    ("passenger_arm_in", 22, 10, 0, 500),
+    ("baggage_arm_in", 23, 10, 0, 500),
+    ("max_baggage_lb", 24, 1, 0, 32767),
 ]
 LIMIT_BY_NAME = {name: (ident, div, lo, hi) for name, ident, div, lo, hi in LIMITS}
 
@@ -58,14 +63,16 @@ TABLES = {
     "climb_fpm": (5, 2),
     "cruise_ktas": (6, 3),
     "cruise_gph": (7, 4),
+    "cg_forward_in": (8, 6),
 }
-VALUE_DIVISOR = {1: 1, 2: 1, 3: 1, 4: 10, 5: 10}
+VALUE_DIVISOR = {1: 1, 2: 1, 3: 1, 4: 10, 5: 10, 6: 10}
 VALUE_RANGE = {
     1: (0, 32767),
     2: (0, 20000),
     3: (0, 700),
     4: (0, 500),
     5: (0, 3000),
+    6: (0, 300),
 }
 AXES = {
     "pressure_alt_ft": 1,
@@ -97,6 +104,9 @@ hour, climb is feet per minute, and distances are feet.
 Schema:
 {
   "ident": "N12345",
+  "type_reference": false,
+  "speeds_cas": false,
+  "cruise_isa": false,
   "name": "short type name, 16 characters max",
   "note": "document title, revision, and page numbers",
   "limits": {
@@ -121,6 +131,13 @@ Table ids: takeoff_ground_roll_ft, takeoff_distance_50ft,
 landing_ground_roll_ft, landing_distance_50ft, climb_fpm, cruise_ktas,
 cruise_gph.
 Axis kinds: pressure_alt_ft, oat_c, weight_lb, power_pct, none.
+For a generic type-only extract use type_reference true and the type code as ident.
+For a registration-specific extract leave type_reference false. Set speeds_cas
+true only if every included speed limit is calibrated, rather than indicated.
+Set cruise_isa true when cruise is standard-temperature-only. Preserve the
+chart weight, equipment, RPM and source pages in the note. Do not mix fixed
+weights across tables in a type reference; its max_takeoff_lb is the fixed
+reference chart weight. Omit empty weight, arms and CG from generic packs.
 Use kind none with values [0] for a one-axis table such as climb versus
 altitude only. Axis numbers are whole numbers. Omit any limit you cannot
 read. Do not include checklists, procedures, or narrative.
@@ -266,6 +283,18 @@ def encode(doc: dict, pilot_checked: bool = False) -> bytes:
     if len(body) > 65535:
         raise PackError("pack body is too large")
     flags = NOT_FOR_FLIGHT
+    if doc.get("type_reference"):
+        flags |= 0x0004
+    if doc.get("speeds_cas"):
+        flags |= 0x0008
+    if doc.get("cruise_isa"):
+        flags |= 0x0010
+    if doc.get("strict_performance"):
+        flags |= 0x0020
+    if doc.get("climb_isa"):
+        flags |= 0x0040
+    if doc.get("full_oil_base"):
+        flags |= 0x0080
     if pilot_checked or doc.get("pilot_checked") is True:
         flags |= PILOT_CHECKED
     header = struct.pack(

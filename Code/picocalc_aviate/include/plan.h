@@ -52,6 +52,8 @@ typedef struct {
     double pilot_arm_in;
     double bag_lb;
     double bag_arm_in;
+    double passenger_lb;
+    double passenger_arm_in;
 } av_wb_in;
 
 typedef struct {
@@ -64,6 +66,11 @@ typedef struct {
     int over_weight;
     int outside_cg; /* 1 out, 0 in, -1 no envelope in the pack */
     int has_max;
+    double cg_forward_in;
+    double cg_aft_in;
+    double max_acro_lb;
+    int has_acro;
+    int acro_load_ok; /* Weight/CG/no-baggage checks only, not maneuver approval. */
 } av_wb_out;
 
 int av_weight_balance(const acp_pack *pack, const av_wb_in *in, av_wb_out *out,

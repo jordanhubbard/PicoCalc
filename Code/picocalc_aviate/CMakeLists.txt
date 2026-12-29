@@ -1,6 +1,10 @@
 cmake_minimum_required(VERSION 3.13)
 
-include(${CMAKE_CURRENT_LIST_DIR}/../picocalc_helloworld/pico_sdk_import.cmake)
+set(AVIATE_PICOCALC_PATH "${CMAKE_CURRENT_LIST_DIR}/../" CACHE PATH "PicoCalc Code directory")
+if(NOT EXISTS "${AVIATE_PICOCALC_PATH}/picocalc_helloworld/pico_sdk_import.cmake")
+    set(AVIATE_PICOCALC_PATH "${CMAKE_CURRENT_LIST_DIR}/.deps/PicoCalc/Code")
+endif()
+include(${AVIATE_PICOCALC_PATH}/picocalc_helloworld/pico_sdk_import.cmake)
 
 if (NOT PICO_BOARD)
     set(PICO_BOARD pico)
@@ -22,8 +26,8 @@ set(AVIATE_SOURCES
     src/demo_pack.c
 )
 
-add_subdirectory(${CMAKE_CURRENT_LIST_DIR}/../picocalc_helloworld/i2ckbd i2ckbd)
-add_subdirectory(${CMAKE_CURRENT_LIST_DIR}/../picocalc_helloworld/lcdspi lcdspi)
+add_subdirectory(${AVIATE_PICOCALC_PATH}/picocalc_helloworld/i2ckbd i2ckbd)
+add_subdirectory(${AVIATE_PICOCALC_PATH}/picocalc_helloworld/lcdspi lcdspi)
 
 # picocalc_aviate.uf2 is a normal image for the BOOTSEL drive.
 # picocalc_aviate_sd.bin is linked at flash+200KB for the SD boot menu,
@@ -32,8 +36,8 @@ function(aviate_executable name)
     add_executable(${name} ${AVIATE_SOURCES})
     target_include_directories(${name} PRIVATE
         ${CMAKE_CURRENT_LIST_DIR}/include
-        ${CMAKE_CURRENT_LIST_DIR}/../picocalc_helloworld/i2ckbd
-        ${CMAKE_CURRENT_LIST_DIR}/../picocalc_helloworld/lcdspi
+        ${AVIATE_PICOCALC_PATH}/picocalc_helloworld/i2ckbd
+        ${AVIATE_PICOCALC_PATH}/picocalc_helloworld/lcdspi
     )
     target_link_libraries(${name}
         pico_stdlib
@@ -52,4 +56,4 @@ endfunction()
 aviate_executable(picocalc_aviate)
 aviate_executable(picocalc_aviate_sd)
 pico_set_linker_script(picocalc_aviate_sd
-    ${CMAKE_CURRENT_LIST_DIR}/../pico_multi_booter/memmap_default_rp2040.ld)
+    ${AVIATE_PICOCALC_PATH}/pico_multi_booter/memmap_default_rp2040.ld)

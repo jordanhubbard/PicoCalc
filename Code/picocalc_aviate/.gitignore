@@ -4,3 +4,6 @@ test_aviate
 src/demo_pack.c
 aircraft/*.acp
 image/
+.deps/
+aircraft/*.ACP
+.DS_Store

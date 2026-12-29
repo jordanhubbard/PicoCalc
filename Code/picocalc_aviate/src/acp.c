@@ -54,7 +54,7 @@ static void copy_field(char *dst, int dstlen, const uint8_t *src, int n) {
 }
 
 static int divisor_for_kind(uint8_t kind) {
-    if (kind == VAL_GPH || kind == VAL_GAL) {
+    if (kind == VAL_GPH || kind == VAL_GAL || kind == VAL_INCHES) {
         return 10;
     }
     if (kind == VAL_FEET || kind == VAL_FPM || kind == VAL_KT) {
@@ -233,6 +233,11 @@ const char *acp_limit_label(int id) {
     case LIM_CG_FWD_IN: return "CG fwd";
     case LIM_CG_AFT_IN: return "CG aft";
     case LIM_FUEL_PPG: return "Fuel dens";
+    case LIM_MAX_ACRO_LB: return "Max acro";
+    case LIM_PILOT_ARM_IN: return "Pilot arm";
+    case LIM_PASSENGER_ARM_IN: return "Rear arm";
+    case LIM_BAG_ARM_IN: return "Bag arm";
+    case LIM_MAX_BAG_LB: return "Max bag";
     default: return "Limit";
     }
 }
@@ -252,6 +257,8 @@ const char *acp_limit_unit(int id) {
     case LIM_MAX_TO_LB:
     case LIM_MAX_LDG_LB:
     case LIM_EMPTY_LB:
+    case LIM_MAX_ACRO_LB:
+    case LIM_MAX_BAG_LB:
         return "lb";
     case LIM_FUEL_GAL:
         return "gal";
@@ -259,6 +266,9 @@ const char *acp_limit_unit(int id) {
     case LIM_FUEL_ARM_IN:
     case LIM_CG_FWD_IN:
     case LIM_CG_AFT_IN:
+    case LIM_PILOT_ARM_IN:
+    case LIM_PASSENGER_ARM_IN:
+    case LIM_BAG_ARM_IN:
         return "in";
     case LIM_CEILING_FT:
         return "ft";
@@ -278,6 +288,7 @@ const char *acp_table_label(int id) {
     case TAB_CLIMB_FPM: return "Climb";
     case TAB_CRUISE_KTAS: return "Cruise TAS";
     case TAB_CRUISE_GPH: return "Cruise flow";
+    case TAB_CG_FORWARD_IN: return "CG forward";
     default: return "Table";
     }
 }
@@ -408,6 +419,24 @@ int acp_lookup(const acp_pack *pack, int table_id, const acp_query *query,
     if (!tab) {
         return fail(err, errlen, "table is not in this pack");
     }
+    if ((pack->flags & (ACP_FLAG_TYPE_REFERENCE | ACP_FLAG_STRICT_PERFORMANCE)) &&
+        table_id >= TAB_TO_ROLL && table_id <= TAB_LDG_50FT &&
+        tab->row_kind != AX_WEIGHT_LB && tab->col_kind != AX_WEIGHT_LB) {
+        double fixed_weight;
+        if (!acp_limit(pack, LIM_MAX_TO_LB, &fixed_weight) ||
+            !query->has_weight || query->weight_lb != fixed_weight) {
+            return fail(err, errlen, "use reference gross weight");
+        }
+    }
+    if (((pack->flags & ACP_FLAG_CRUISE_ISA) &&
+         (table_id == TAB_CRUISE_KTAS || table_id == TAB_CRUISE_GPH)) ||
+        ((pack->flags & ACP_FLAG_CLIMB_ISA) && table_id == TAB_CLIMB_FPM)) {
+        double isa = 15.0 - 0.0019812 * query->pa_ft;
+        double delta = query->oat_c - isa;
+        if (!query->has_pa || !query->has_oat || delta < -0.6 || delta > 0.6) {
+            return fail(err, errlen, "table needs ISA temperature");
+        }
+    }
     if (axis_value(query, tab->row_kind, &row_x, err, errlen) != 0) {
         return -1;
     }
@@ -421,6 +450,10 @@ int acp_lookup(const acp_pack *pack, int table_id, const acp_query *query,
         return fail(err, errlen, "column axis is empty");
     }
 
+    if (local_clamp && table_id <= TAB_CRUISE_GPH &&
+        (pack->flags & (ACP_FLAG_TYPE_REFERENCE | ACP_FLAG_STRICT_PERFORMANCE))) {
+        return fail(err, errlen, "outside reference table");
+    }
     v00 = (double)tab->values[ir * tab->n_cols + ic];
     v01 = (double)tab->values[ir * tab->n_cols + (tab->n_cols == 1 ? ic : ic + 1)];
     v10 = (double)tab->values[(tab->n_rows == 1 ? ir : ir + 1) * tab->n_cols + ic];

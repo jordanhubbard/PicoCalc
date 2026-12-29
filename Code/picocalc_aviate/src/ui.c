@@ -30,6 +30,7 @@ typedef struct {
     const acp_pack *packs;
     int npacks;
     int pack_i;
+    int configured_pack;
     const av_io *io;
 
     int page;
@@ -53,7 +54,7 @@ typedef struct {
     double ldg_pa, ldg_oat, ldg_wt;
     double pcl_pa, pcl_oat, pcl_gain, pcl_gs, pcl_gph;
     double cr_pa, cr_oat, cr_pwr;
-    double wb_fuel, wb_pilot, wb_parm, wb_bag, wb_barm;
+    double wb_fuel, wb_pilot, wb_parm, wb_bag, wb_barm, wb_pass, wb_passarm;
 
     av_plan plan;
     int leg_i;
@@ -66,7 +67,7 @@ typedef struct {
 
     char status[64];
     int status_bad;
-    char results[12][AV_COLS + 1];
+    char results[18][AV_COLS + 1];
     int nresults;
 } app;
 
@@ -87,7 +88,7 @@ static void set_status(int bad, const char *msg) {
 static void add_result(const char *fmt, ...) {
     va_list ap;
 
-    if (A.nresults >= 12) {
+    if (A.nresults >= 18) {
         return;
     }
     va_start(ap, fmt);
@@ -135,6 +136,9 @@ static const char *banner_text(void) {
     }
     if (strcmp(p->ident, "AVEX") == 0 || strstr(p->note, "Synthetic")) {
         return "SYNTHETIC DEMO - NOT FOR FLIGHT";
+    }
+    if (p->flags & ACP_FLAG_TYPE_REFERENCE) {
+        return "TYPE REFERENCE - NOT FOR FLIGHT";
     }
     if (p->flags & ACP_FLAG_PILOT_CHECKED) {
         return "CHECKED EXTRACT - VERIFY AFM";
@@ -325,9 +329,11 @@ static void bind_current(void) {
             bind_num(0, "Fuel gal", &A.wb_fuel, 1);
             bind_num(1, "Pilot lb", &A.wb_pilot, 0);
             bind_num(2, "Pilot arm", &A.wb_parm, 1);
-            bind_num(3, "Bag lb", &A.wb_bag, 0);
-            bind_num(4, "Bag arm", &A.wb_barm, 1);
-            A.nfields = 5;
+            bind_num(3, "Rear lb", &A.wb_pass, 0);
+            bind_num(4, "Rear arm", &A.wb_passarm, 1);
+            bind_num(5, "Bag lb", &A.wb_bag, 0);
+            bind_num(6, "Bag arm", &A.wb_barm, 1);
+            A.nfields = 7;
             break;
         default:
             break;
@@ -534,6 +540,11 @@ static void compute_perf(void) {
         set_status(1, "no aircraft pack");
         return;
     }
+    if (p && A.sub != P_WB && A.sub != P_LIM &&
+        (p->flags & (ACP_FLAG_TYPE_REFERENCE | ACP_FLAG_STRICT_PERFORMANCE))) {
+        add_result("%.40s", p->note);
+        if (strlen(p->note) > 40) add_result("%s", p->note + 40);
+    }
     switch (A.sub) {
     case P_LIM: {
         int id;
@@ -543,13 +554,18 @@ static void compute_perf(void) {
         }
         for (id = 1; id < ACP_LIM_SLOTS; id++) {
             double v;
+            if (id >= LIM_PILOT_ARM_IN) continue;
             if (!acp_limit(p, id, &v)) {
                 continue;
             }
+            const char *label = acp_limit_label(id);
+            if ((p->flags & ACP_FLAG_FULL_OIL_BASE) && id == LIM_EMPTY_LB) label = "Base+oil";
+            if ((p->flags & ACP_FLAG_FULL_OIL_BASE) && id == LIM_EMPTY_ARM_IN) label = "Base arm";
+            if (p->lim[LIM_MAX_ACRO_LB].present && id == LIM_VA) label = "Va normal";
             if (p->lim[id].divisor == 1) {
-                add_result("%-10s %6.0f %s", acp_limit_label(id), v, acp_limit_unit(id));
+                add_result("%-10s %6.0f %s", label, v, ((p->flags & ACP_FLAG_SPEEDS_CAS) && id <= LIM_VFE) ? "KCAS" : acp_limit_unit(id));
             } else {
-                add_result("%-10s %6.1f %s", acp_limit_label(id), v, acp_limit_unit(id));
+                add_result("%-10s %6.1f %s", label, v, ((p->flags & ACP_FLAG_SPEEDS_CAS) && id <= LIM_VFE) ? "KCAS" : acp_limit_unit(id));
             }
         }
         break;
@@ -558,7 +574,7 @@ static void compute_perf(void) {
         query_from(&q, A.to_pa, A.to_oat, A.to_wt, 1, 0, 0);
         lookup_line(TAB_TO_ROLL, &q, "Ground roll", "ft");
         lookup_line(TAB_TO_50FT, &q, "Over 50 ft", "ft");
-        if (A.nresults == 0) {
+        if (!acp_find_table(p, TAB_TO_ROLL) && !acp_find_table(p, TAB_TO_50FT)) {
             set_status(1, "no takeoff table");
         }
         break;
@@ -566,7 +582,7 @@ static void compute_perf(void) {
         query_from(&q, A.ldg_pa, A.ldg_oat, A.ldg_wt, 1, 0, 0);
         lookup_line(TAB_LDG_ROLL, &q, "Ground roll", "ft");
         lookup_line(TAB_LDG_50FT, &q, "Over 50 ft", "ft");
-        if (A.nresults == 0) {
+        if (!acp_find_table(p, TAB_LDG_ROLL) && !acp_find_table(p, TAB_LDG_50FT)) {
             set_status(1, "no landing table");
         }
         break;
@@ -582,6 +598,8 @@ static void compute_perf(void) {
             return;
         }
         add_result("Climb %.0f fpm%s", fpm, clamped ? " CLAMPED" : "");
+        if (p->flags & ACP_FLAG_CLIMB_ISA)
+            add_result("Time/dist/fuel: start-rate estimates");
         if (e6b_climb(A.pcl_gain, fpm, A.pcl_gs, A.pcl_gph, &minutes, &nm, &gal, err,
                       (int)sizeof(err)) != 0) {
             set_status(1, err);
@@ -619,7 +637,10 @@ static void compute_perf(void) {
     case P_WB: {
         av_wb_in in;
         av_wb_out wb;
+        memset(&in, 0, sizeof(in));
         in.fuel_gal = A.wb_fuel;
+        in.passenger_lb = A.wb_pass;
+        in.passenger_arm_in = A.wb_passarm;
         in.pilot_lb = A.wb_pilot;
         in.pilot_arm_in = A.wb_parm;
         in.bag_lb = A.wb_bag;
@@ -629,15 +650,24 @@ static void compute_perf(void) {
             return;
         }
         add_result("Weight %.0f lb", wb.weight_lb);
-        add_result("CG %.1f in", wb.cg_in);
-        add_result("Fuel %.0f lb at %.2f", wb.fuel_lb, wb.fuel_ppg);
+        add_result("CG %.2f in", wb.cg_in);
+        if (p->flags & ACP_FLAG_FULL_OIL_BASE)
+            add_result("Base includes full oil/unusable fuel");
         if (wb.has_max) {
-            add_result("Max TO %.0f  %s", wb.max_to_lb, wb.over_weight ? "OVER" : "ok");
+            add_result("%s %.0f  %s", wb.has_acro ? "Normal max" : "Max TO",
+                       wb.max_to_lb, wb.over_weight ? "OVER" : "ok");
         }
         if (wb.outside_cg < 0) {
             add_result("no CG envelope in pack");
         } else {
-            add_result("CG %s", wb.outside_cg ? "OUTSIDE" : "inside");
+            add_result("CG %.2f..%.2f %s", wb.cg_forward_in, wb.cg_aft_in,
+                       wb.outside_cg ? "OUT" : "in");
+        }
+        if (wb.has_acro) {
+            add_result("Confirm seat arms from POH annotations");
+            add_result("Acro %.0f lb / no baggage: %s", wb.max_acro_lb,
+                       wb.acro_load_ok ? "in" : "OUT");
+            add_result("Loading limits only; verify AFM");
         }
         if (wb.over_weight || wb.outside_cg == 1) {
             set_status(1, "outside a limit in this pack");
@@ -661,7 +691,34 @@ static void compute_plan(void) {
     }
 }
 
+static void configure_selected_pack(void) {
+    const acp_pack *p = current_pack();
+    const acp_table *cruise;
+    double v;
+    if (!p || A.configured_pack == A.pack_i) return;
+    A.configured_pack = A.pack_i;
+    A.wb_parm = 37; A.wb_barm = 95; A.wb_passarm = 37;
+    A.wb_pass = 0; A.wb_bag = 0;
+    if (acp_limit(p, LIM_PILOT_ARM_IN, &v)) A.wb_parm = v;
+    if (acp_limit(p, LIM_PASSENGER_ARM_IN, &v)) A.wb_passarm = v;
+    if (acp_limit(p, LIM_BAG_ARM_IN, &v)) A.wb_barm = v;
+    if ((p->flags & (ACP_FLAG_TYPE_REFERENCE | ACP_FLAG_STRICT_PERFORMANCE)) &&
+        acp_limit(p, LIM_MAX_TO_LB, &v)) A.to_wt = A.ldg_wt = v;
+    cruise = acp_find_table(p, TAB_CRUISE_KTAS);
+    if ((p->flags & ACP_FLAG_CRUISE_ISA) && cruise &&
+        cruise->row_kind == AX_PA_FT && cruise->col_kind == AX_POWER_PCT) {
+        A.cr_pa = cruise->row_axis[0];
+        A.cr_pwr = cruise->col_axis[0];
+        A.cr_oat = 15.0 - 0.0019812 * A.cr_pa;
+        A.plan.pa_ft = A.cr_pa; A.plan.oat_c = A.cr_oat;
+        A.plan.power_pct = A.cr_pwr;
+    }
+    if (p->flags & ACP_FLAG_CLIMB_ISA)
+        A.pcl_oat = 15.0 - 0.0019812 * A.pcl_pa;
+}
+
 static void recompute(void) {
+    configure_selected_pack();
     A.nresults = 0;
     if (commit_edit() != 0) {
         return;
@@ -770,7 +827,8 @@ static void paint_perf_identity(av_screen *s) {
         line(s, 2, AV_STYLE_WARN, "No aircraft selected");
         return;
     }
-    line(s, 2, AV_STYLE_NORM, "TAIL %-8s TYPE %s", p->ident, p->name);
+    line(s, 2, AV_STYLE_NORM, "%s %-8s %s",
+         (p->flags & ACP_FLAG_TYPE_REFERENCE) ? "TYPE" : "TAIL", p->ident, p->name);
 }
 
 static void paint_aircraft(av_screen *s) {
@@ -780,18 +838,21 @@ static void paint_aircraft(av_screen *s) {
 
     if (!p) {
         line(s, 3, AV_STYLE_WARN, "No aircraft pack");
-        line(s, 5, AV_STYLE_DIM, "Performance needs a type");
-        line(s, 6, AV_STYLE_DIM, "and a tail number.");
+        line(s, 5, AV_STYLE_DIM, "Performance needs an aircraft pack.");
         line(s, 8, AV_STYLE_DIM, "Put an .ACP file in");
         line(s, 9, AV_STYLE_DIM, "AVIATE/ on the card.");
         return;
     }
     line(s, row++, AV_STYLE_DIM, "These numbers are for");
-    line(s, row++, AV_STYLE_TITLE, "TAIL  %s", p->ident);
+    line(s, row++, AV_STYLE_TITLE, "%s  %s",
+         (p->flags & ACP_FLAG_TYPE_REFERENCE) ? "TYPE REF" : "TAIL", p->ident);
     line(s, row++, AV_STYLE_TITLE, "TYPE  %s", p->name);
     row++;
     if (p->note[0]) {
-        line(s, row++, AV_STYLE_DIM, "%s", p->note);
+        line(s, row++, AV_STYLE_DIM, "%.40s", p->note);
+        if (strlen(p->note) > 40) {
+            line(s, row++, AV_STYLE_DIM, "%s", p->note + 40);
+        }
         row++;
     }
     for (i = 0; i < A.npacks && row < 22; i++) {
@@ -1339,6 +1400,7 @@ static void init_models(void) {
 
 void av_ui_run(const acp_pack *packs, int npacks, const av_io *io) {
     init_models();
+    A.configured_pack = -1;
     A.packs = packs;
     A.npacks = npacks;
     A.io = io;

@@ -296,7 +296,8 @@ static int scan_sector(const uint8_t want[11], int want_set, found_ent *found, c
         if ((attr & 0x0F) == 0x0F) {
             continue;
         }
-        if (attr & 0x08) {
+        /* Hidden/system metadata must not consume the bounded pack listing. */
+        if (attr & 0x0E) {
             continue;
         }
         cluster = ru16(ent + 26);

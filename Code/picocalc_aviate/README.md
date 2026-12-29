@@ -28,7 +28,7 @@ make image
 
 The PicoCalc SD boot menu only lists files in the card's `firmware` folder whose names end in lowercase `.bin`. Copy `image/SD/firmware/picocalc_aviate.bin` there. The longer name matters: a short name such as `AVIATE.BIN` is stored in capitals and the menu skips it. That file is linked to run at flash offset 200 KB, which is where that menu writes it. A `.uf2` sitting next to those files is ignored.
 
-Also copy `image/SD/AVIATE/` onto the card. Packs must use 8.3 names (`AVEX.ACP`). The firmware loads up to four `AVIATE/*.ACP` files. A file with the same ident replaces the built-in demo.
+Also copy `image/SD/AVIATE/` onto the card. Packs must use 8.3 names (`AVEX.ACP`). The firmware loads up to eight `AVIATE/*.ACP` files. A file with the same ident replaces the built-in demo.
 
 `image/SD/pico1-apps/picocalc_aviate.uf2` is the other image, for the BOOTSEL drive or for the older uf2loader menu. Do not put that file in `firmware`.
 
@@ -67,3 +67,57 @@ PDF text needs `pypdf`. A scanned page with no text layer should be passed as an
 ## What the numbers are
 
 E6B wind is the standard sine solution. True airspeed uses the troposphere pressure ratio and ignores compressibility, which is the usual light-aircraft approximation. Density altitude is 120 ft per °C from ISA. Cloud base is `(temp - dewpoint) × 400 ft`. Fuel weight defaults to 6.0 lb/gal unless the pack sets `fuel_lb_per_gal`. A performance table with no weight axis does not invent a weight correction; the value is clamped at the edge of the table and the screen says so.
+
+## Public aircraft references
+
+`make pack` also builds `8KCAB.ACP` and `AA5B.ACP`. These are type references,
+not registrations. Source links, page numbers, PDF checksums, chart conditions,
+and omissions are recorded in `aircraft/SOURCES.txt` and staged to the SD card.
+The Super Decathlon pack follows the 180 hp / 1800 lb public manual; the Tiger
+pack follows the 1977-1979 AA-5B POH. Neither supplies aircraft-specific W&B.
+The UI labels generic packs TYPE REF; existing registration packs remain TAIL.
+Reference distance lookups require the chart's gross weight; out-of-axis inputs
+are rejected. ISA cruise accepts OAT within 0.6 C of ISA. Climb remains fixed at
+the displayed reference weight. Tables contain selected exact source cells.
+
+For a tail-specific extract, use registration as `ident`, type as `name`, and
+omit `type_reference` (or set false). `speeds_cas` marks limit speeds as KCAS;
+`cruise_isa` restricts cruise to standard temperature. Retain chart-specific
+conditions in the note and source record; do not relabel a type pack as a tail.
+
+The restored local build uses `.deps/pico-sdk` (SDK 2.2.0),
+`.deps/PicoCalc/Code` (clockworkpi/PicoCalc commit
+4961fb991cd24b1c85712ab777bd940973951568), and `.deps/arm-toolchain/bin`
+(Arm GNU 14.2.rel1). `make firmware` detects the local SDK and toolchain;
+`AVIATE_PICOCALC_PATH` can override the board driver directory in CMake.
+
+`make firmware` restores the LCD cursor/color extensions using
+`tools/prepare_lcd.py`; the stock upstream driver lacks these Aviate APIs.
+
+## N198JJ owner documents
+
+`N198JJ.ACP` adds the supplied OM-603 Rev A (2004-01-13) and the W&B
+worksheet for serial 1151-2014 (2014-09-17). The owner identifies the current
+registration as N198JJ; the historical worksheet prints N943AM. Source PDF
+and photo snapshots are in `.deps/manuals/N198JJ`; hashes, exact source pages,
+chart conditions and all loading-basis calculations are in `aircraft/SOURCES.txt`.
+
+The POH has 1950 lb takeoff/landing data and 1800 lb ISA climb/cruise data.
+The W&B implementation now supports a rear passenger, the sloping forward CG
+boundary, capacity/baggage checks and separate normal/acro loading results.
+The full-oil operational baseline is 1340 lb @ 11.8 in, derived from the supplied
+1326 lb licensed empty weight plus 14 lb drainable oil at -34 in. The photo's
+1322 lb full-oil weighing precedes the unusable-fuel corrections. Default seat
+and baggage arms come from the supplied handwritten POH annotations and remain
+editable. This does not assert that the historical weighing reflects subsequent
+equipment changes. No pilot-checked flag or maneuver approval is asserted.
+
+Climb rate is transcribed; the time/distance/fuel shown by the existing climb
+calculator are explicitly labeled estimates at the starting rate and entered
+GS/GPH. The POH cumulative climb time/fuel/distance columns are not encoded.
+
+Matching updated firmware is required for the extended ACP1 limit IDs 20-24,
+forward-CG table ID 8 and inches value kind 6 (tenths). Old packs still load.
+Flags: strict performance 0x20, ISA climb 0x40, full-oil baseline 0x80.
+The loader supports eight profiles, scans up to 32 directory entries, ignores
+hidden/system metadata, and keeps its 4 KB SD transfer buffer off the stack.

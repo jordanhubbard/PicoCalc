@@ -203,7 +203,12 @@ static int cmd_dump(const uint8_t *bytes, uint32_t len) {
         if (!acp_limit(&pack, id, &v)) {
             continue;
         }
-        printf("  %-12s %8.2f %s\n", acp_limit_label(id), v, acp_limit_unit(id));
+        const char *label = acp_limit_label(id);
+        if ((pack.flags & ACP_FLAG_FULL_OIL_BASE) && id == LIM_EMPTY_LB) label = "Base+oil";
+        if ((pack.flags & ACP_FLAG_FULL_OIL_BASE) && id == LIM_EMPTY_ARM_IN) label = "Base arm";
+        if (pack.lim[LIM_MAX_ACRO_LB].present && id == LIM_VA) label = "Va normal";
+        printf("  %-12s %8.2f %s\n", label, v,
+               ((pack.flags & ACP_FLAG_SPEEDS_CAS) && id <= LIM_VFE) ? "KCAS" : acp_limit_unit(id));
     }
     for (t = 0; t < pack.n_tabs; t++) {
         printf("  table %s  %dx%d  %s x %s\n", acp_table_label(pack.tab[t].id), pack.tab[t].n_rows,
@@ -269,6 +274,7 @@ static int cmd_demo(const acp_pack *pack) {
     printf("  TAS %.0f  %.0f min  trip %.1f gal  total %.1f gal\n", out.tas_kt, out.total_min,
            out.trip_gal, out.total_gal);
 
+    memset(&wb_in, 0, sizeof(wb_in));
     wb_in.fuel_gal = 10;
     wb_in.pilot_lb = 180;
     wb_in.pilot_arm_in = 37;

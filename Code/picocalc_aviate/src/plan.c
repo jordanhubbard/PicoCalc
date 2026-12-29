@@ -137,7 +137,7 @@ int av_weight_balance(const acp_pack *pack, const av_wb_in *in, av_wb_out *out,
         !acp_limit(pack, LIM_FUEL_ARM_IN, &fuel_arm)) {
         return fail(err, errlen, "pack is missing empty weight or arms");
     }
-    if (in->fuel_gal < 0.0 || in->pilot_lb < 0.0 || in->bag_lb < 0.0) {
+    if (in->fuel_gal < 0.0 || in->pilot_lb < 0.0 || in->bag_lb < 0.0 || in->passenger_lb < 0.0) {
         return fail(err, errlen, "weights cannot be negative");
     }
     if (acp_limit(pack, LIM_FUEL_PPG, &fuel_ppg)) {
@@ -145,11 +145,19 @@ int av_weight_balance(const acp_pack *pack, const av_wb_in *in, av_wb_out *out,
             return fail(err, errlen, "fuel density looks wrong");
         }
     }
+    {
+        double max_fuel, max_bag;
+        if (acp_limit(pack, LIM_FUEL_GAL, &max_fuel) && in->fuel_gal > max_fuel)
+            return fail(err, errlen, "fuel exceeds usable capacity");
+        if (acp_limit(pack, LIM_MAX_BAG_LB, &max_bag) && in->bag_lb > max_bag)
+            return fail(err, errlen, "baggage exceeds limit");
+    }
     out->fuel_ppg = fuel_ppg;
     out->fuel_lb = in->fuel_gal * fuel_ppg;
-    out->weight_lb = empty_lb + out->fuel_lb + in->pilot_lb + in->bag_lb;
+    out->weight_lb = empty_lb + out->fuel_lb + in->pilot_lb + in->bag_lb + in->passenger_lb;
     out->moment_lb_in = empty_lb * empty_arm + out->fuel_lb * fuel_arm +
-                        in->pilot_lb * in->pilot_arm_in + in->bag_lb * in->bag_arm_in;
+                        in->pilot_lb * in->pilot_arm_in + in->bag_lb * in->bag_arm_in +
+                        in->passenger_lb * in->passenger_arm_in;
     if (out->weight_lb <= 0.0) {
         return fail(err, errlen, "weight is not positive");
     }
@@ -161,10 +169,27 @@ int av_weight_balance(const acp_pack *pack, const av_wb_in *in, av_wb_out *out,
     }
     have_fwd = acp_limit(pack, LIM_CG_FWD_IN, &cg_fwd);
     have_aft = acp_limit(pack, LIM_CG_AFT_IN, &cg_aft);
+    if (acp_find_table(pack, TAB_CG_FORWARD_IN)) {
+        acp_query q;
+        int clamped;
+        memset(&q, 0, sizeof(q));
+        q.has_weight = 1;
+        q.weight_lb = out->weight_lb;
+        if (acp_lookup(pack, TAB_CG_FORWARD_IN, &q, &cg_fwd, &clamped, err, errlen))
+            return -1;
+        have_fwd = 1;
+    }
     if (have_fwd && have_aft) {
+        out->cg_forward_in = cg_fwd;
+        out->cg_aft_in = cg_aft;
         out->outside_cg = (out->cg_in < cg_fwd || out->cg_in > cg_aft) ? 1 : 0;
     } else {
         out->outside_cg = -1;
+    }
+    if (acp_limit(pack, LIM_MAX_ACRO_LB, &out->max_acro_lb)) {
+        out->has_acro = 1;
+        out->acro_load_ok = out->weight_lb <= out->max_acro_lb &&
+                            out->outside_cg == 0 && in->bag_lb == 0.0;
     }
     return 0;
 }

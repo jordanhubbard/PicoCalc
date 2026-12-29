@@ -1,0 +1,119 @@
+AVIATE TYPE REFERENCE DATA - retrieved 2026-11-27
+
+8KCAB.ACP: American Champion Super Decathlon, 180 hp, 1800 lb manual.
+https://www.flythedecathlon.com/wp-content/uploads/2021/05/8KCAB-POH.pdf
+American Champion Pilot's Operating Manual, public 70-page scan.
+No revision/serial applicability verified; do not infer it from this pack.
+Limits: 1-2 and 1-4. Takeoff: 4-3. Cruise: 4-5/4-6. Landing: 4-7.
+Distances: zero wind, hard/dry/level runway, 1800 lb, chart techniques.
+Cruise: ISA, 1800 lb, recommended lean mixture, 2500 RPM,
+optional strut fairings and streamlined tail wires. No temperature correction.
+MPH converted to knots using 1 kt = 1.150779448 mph, rounded to whole knots.
+Vne/Vno are KCAS. Other speeds omitted to avoid mixing IAS/CAS or categories.
+Climb chart not transcribed. This is not the 1950 lb current-production spec.
+
+AA5B.ACP: Grumman/Gulfstream American AA-5B Tiger, 1977-1979, 2400 lb.
+https://gpa.grumman-parts.com/wp-content/uploads/2017/08/AA-5B-POH-1977-78-79-SM.pdf
+Factory POH, issued 1976-09-30; compilation through revision 4, 1983-05-12.
+Limits: 2-4 and 2-6; ceiling: performance summary ii; takeoff: 5-16 (1978-07-15);
+climb: 5-17 (1978-07-15); cruise: 5-19 (1978-07-15);
+short-field landing: 5-27 (1976-09-30). Speeds in KIAS.
+Distances: 2400 lb, zero wind, hard/dry/level runway. Takeoff flaps up,
+maximum power; landing power off, flaps down, maximum braking.
+Climb: maximum power, flaps up, 2400 lb; use POH climb speed schedule.
+Cruise: ISA at 5000 ft ONLY, 2400 lb, recommended lean mixture;
+power columns are the actual 59/66/74 percent at 2400/2500/2600 RPM.
+This is an AA-5B, not an AG-5B. No tail number is asserted by this pack.
+
+Both packs contain selected exact chart cells, not reconstructed full charts.
+Distance/climb coverage: PA 0-4000 ft; OAT 0-40 C. Linear interpolation.
+8KCAB cruise: PA 2500-7500 ft; power 65-75 percent. ISA only.
+Reference packs reject out-of-axis inputs; distance inputs require chart weight.
+Cruise OAT must match ISA within 0.6 C (for whole-degree entry).
+There are no automatic wind, runway, equipment, weight or technique corrections.
+Climb has no weight input: the displayed reference gross weight always applies.
+No aircraft-specific empty weight, empty arm, or CG envelope is supplied.
+No pilot-checked status is asserted. NOT FOR FLIGHT; verify the applicable AFM.
+
+TAIL NUMBER PACKS LATER
+Use a distinct 1-8 character registration as ident and its aircraft type as name.
+Set type_reference false (or omit it); provide serial applicability, revision,
+actual equipment, verified W&B and chart conditions from the owner's documents.
+Do not merely rename a type-reference pack to a registration.
+Existing ACP1 files remain compatible. Type references set flag 0x0004;
+KCAS limits set 0x0008; ISA cruise sets 0x0010. All packs retain 0x0001.
+
+8KCAB source PDF SHA256: a02a77095c83d988c0f47ff36d4cf740a6dc99f6e05b9edb8d1885b49095a078
+
+AA5B source PDF SHA256: 8a0e1256515d0a6814165f21135e5e91d0e066a5b881ceed078cae986b7004b1
+
+
+N198JJ.ACP - OWNER-SUPPLIED DOCUMENTS, added 2026-11-27
+Owner identifies the aircraft as N198JJ. W&B worksheet serial: 1151-2014,
+dated 2014-09-17, printed historical registration N943AM. The association
+with the current registration is supplied by the owner, not inferred from it.
+OM-603, Revision A, 2004-01-13, applies to serials 934-2003 and up.
+The 80-page scan is image-only. Encoded charts were visually checked.
+No claim is made that the 2014 weighing accounts for later equipment changes.
+Pilot-checked flag remains false. This extract does not supersede the AFM.
+
+SOURCE PAGE MAP (PDF page / printed page)
+8 / 1-2: KCAS limits. Va in this profile is NORMAL-category 107 mph (93 KCAS).
+Acrobatic Va is separately stated as 132 mph in the manual, not encoded as Va.
+10 / 1-4: normal 1950 lb, acrobatic 1800 lb, sloping CG envelopes.
+51 / 4-3: all 7 x 5 takeoff chart cells, 1950 lb, PA 0-6000 ft, OAT 0-40 C.
+52 / 4-4: 8 selected rate-of-climb cells, 1800 lb, ISA, full throttle/2700 RPM.
+53-54 / 4-5..6: cruise 1800 lb, ISA, 2500 RPM, PA 2500/5000/7500 ft,
+60/65/70/75 percent power, recommended lean mixture, strut fairings and
+streamlined tail wires. The 2% reduction for unequipped aircraft is NOT applied.
+55 / 4-7: all 7 x 5 landing cells, 1950 lb, PA 0-6000 ft, OAT 0-40 C.
+58-60 / 5-2..4: loading procedure, fuel density/capacity, stations.
+61 / 5-5: envelope cross-check. Baggage is normal-category only.
+Takeoff and landing assume level, dry hard surface, zero wind and the manual's
+technique. No wind, runway, weight or equipment corrections are invented.
+The takeoff 1000 ft / 0 C / over-50 value is 1016 ft AS PRINTED, a possible
+source typo retained rather than silently corrected. Check the applicable AFM.
+MPH converted to knots using 1 kt = 1.150779448 mph, nearest whole knot.
+
+WEIGHT AND BALANCE BASIS
+Worksheet full-oil weighing: 1322 lb @ 11.74 in; moment 15520.28 lb-in.
+Subtract drainable oil: -14 lb @ -34 in, moment +476 lb-in.
+Add unusable header fuel: +4.5 lb @ -13 in, moment -58.5 lb-in.
+Add unusable wing fuel: +13.5 lb @ +26 in, moment +351 lb-in.
+Licensed empty: 1326 lb, moment 16288.78 lb-in, printed arm 12.28 in.
+Normal/acrobatic licensed useful loads: 624 / 474 lb, BEFORE drainable oil.
+The app has no separate oil input. Following the POH's full-oil loading method,
+the operational baseline adds the SAME 14 lb drainable oil back at -34 in:
+1340 lb, moment 15812.78 lb-in, exact arm 11.80058208955 in.
+Encoded baseline: 1340 lb @ 11.8 in (moment 15812.0), a -0.78 lb-in rounding
+difference. The UI explicitly says full oil and unusable fuel are included.
+Usable wing fuel only is then added, up to 40 gal at 6 lb/gal and +26 in.
+Do not add full oil or unusable fuel a second time.
+
+The annotated sample loading page gives pilot +15.9 in, rear passenger
++44.7 in, baggage +70.0 in. These SUPPLIED HANDWRITTEN ANNOTATIONS are
+editable defaults, not independently approved stations. The loading graph
+also distinguishes forward and aft front-seat positions; confirm the actual
+seat position and arms. Empty weight is aircraft-specific; the POH's sample
+1270 lb empty airplane is never used for N198JJ.
+Forward CG: 11.5 in at/below 1550 lb, 13.5 at 1800 lb, 14.7 at 1950 lb,
+straight lines between. Aft limit 18.5 in. Normal max 1950 lb; acro max 1800.
+Acro loading status checks weight, CG and ZERO baggage, not maneuver approval.
+Rear passenger and pilot weights must include carried equipment/parachutes.
+These arms use the wing-leading-edge datum throughout.
+
+FORMAT / FIRMWARE
+The N198JJ pack uses new limit IDs 20-24 and forward-CG table ID 8, inches
+value kind 6. It requires the matching newly built firmware, not the earlier
+SD firmware. Existing ACP1 demo and generic type packs remain supported.
+Strict-performance flag 0x20 separates chart restrictions from type identity;
+climb ISA flag 0x40 and full-oil baseline flag 0x80 preserve loading assumptions.
+The aircraft list shows TAIL N198JJ alongside TYPE REF 8KCAB and AA5B.
+
+N198JJ Aircraft-POH.pdf SHA256: 59c7d238f157fc48f7295af30f70646ae5165c7070e77e8794e32006966bffd1
+
+N198JJ W&B.jpeg SHA256: db2e08c886b49dae2ddf407818539acb2ae9b1f83fba954ef1355ef140d1fd9a
+
+N198JJ climb calculator: only rate cells are transcribed. Time/distance/fuel
+results are labeled starting-rate estimates using the entered GS/GPH; the
+POH cumulative climb columns are not encoded.

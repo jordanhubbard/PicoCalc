@@ -16,7 +16,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#define MAX_PACKS 4
+#define MAX_PACKS 8
 
 static acp_pack packs[MAX_PACKS];
 static int npacks;
@@ -138,7 +138,7 @@ static int remember(const uint8_t *bytes, uint32_t len) {
 
 static void load_sd(void) {
     av_blockdev dev;
-    char names[8][13];
+    char names[32][13];
     int count = 0;
     int i;
     const char *err = NULL;
@@ -150,13 +150,13 @@ static void load_sd(void) {
     }
     dev.read = sd_read;
     dev.ctx = NULL;
-    if (av_fat_list(&dev, "AVIATE", names, 8, &count, &err) != 0) {
+    if (av_fat_list(&dev, "AVIATE", names, 32, &count, &err) != 0) {
         snprintf(aux_line, sizeof(aux_line), "SD no AVIATE");
         return;
     }
     for (i = 0; i < count; i++) {
         char path[24];
-        uint8_t buf[ACP_MAX_BYTES];
+        static uint8_t buf[ACP_MAX_BYTES];
         uint32_t len = 0;
         size_t name_len = strlen(names[i]);
 

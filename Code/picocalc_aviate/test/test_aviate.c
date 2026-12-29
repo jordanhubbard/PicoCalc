@@ -318,7 +318,8 @@ static uint8_t *build_fat16(uint32_t *sectors_out) {
     put_dirent(root + 32, "NOTE    TXT", 0x20, 5, 5);
 
     dir = img + (data + 0) * BPS;
-    put_dirent(dir, "AVEX    ACP", 0x20, 3, 600);
+    put_dirent(dir, "_AVEX~1 ACP", 0x22, 3, 600); /* macOS metadata */
+    put_dirent(dir + 32, "AVEX    ACP", 0x20, 3, 600);
     file = img + (data + 1) * BPS;
     for (i = 0; i < 600; i++) {
         file[i] = (uint8_t)(i * 3 + 1);
@@ -374,7 +375,7 @@ static void test_fat16(uint8_t *img, uint32_t sectors) {
     CHECK(len == 5);
     CHECK(memcmp(buf, "hello", 5) == 0);
     CHECK(av_fat_read(&dev, "NOPE.TXT", buf, sizeof(buf), &len, &err) != 0);
-    CHECK(av_fat_list(&dev, "AVIATE", names, 4, &count, &err) == 0);
+    CHECK(av_fat_list(&dev, "AVIATE", names, 1, &count, &err) == 0);
     CHECK(count == 1);
     CHECK(strcmp(names[0], "AVEX.ACP") == 0);
 }
@@ -487,6 +488,136 @@ static void test_fat32(void) {
     CHECK(memcmp(buf, "hello", 5) == 0);
 }
 
+static void test_reference(const char *path) {
+    uint32_t len = 0;
+    uint8_t *bytes = read_all(path, &len);
+    acp_pack pack;
+    acp_query q;
+    av_plan plan;
+    av_plan_out out;
+    double v, gross;
+    int clamp;
+    char err[80];
+    CHECK(bytes != NULL);
+    if (!bytes) return;
+    CHECK(acp_parse(&pack, bytes, len, err, sizeof(err)) == 0);
+    free(bytes);
+    CHECK(pack.flags & ACP_FLAG_TYPE_REFERENCE);
+    CHECK(!(pack.flags & ACP_FLAG_PILOT_CHECKED));
+    CHECK(acp_limit(&pack, LIM_MAX_TO_LB, &gross));
+    CHECK(!pack.lim[LIM_EMPTY_LB].present);
+    CHECK(!pack.lim[LIM_EMPTY_ARM_IN].present);
+    memset(&q, 0, sizeof(q));
+    q.has_pa = q.has_oat = q.has_weight = q.has_power = 1;
+    q.pa_ft = 2000; q.oat_c = 20; q.weight_lb = gross;
+    CHECK(acp_lookup(&pack, TAB_TO_ROLL, &q, &v, &clamp, err, sizeof(err)) == 0);
+    CHECK(near(v, gross == 1800 ? 578 : 1083, 0.001));
+    q.pa_ft = 1000; q.oat_c = 10;
+    CHECK(acp_lookup(&pack, TAB_TO_ROLL, &q, &v, &clamp, err, sizeof(err)) == 0);
+    CHECK(near(v, gross == 1800 ? 515.5 : 903.75, 0.001));
+    q.weight_lb = gross - 100;
+    CHECK(acp_lookup(&pack, TAB_TO_ROLL, &q, &v, &clamp, err, sizeof(err)) != 0);
+    q.weight_lb = gross; q.pa_ft = 4500;
+    CHECK(acp_lookup(&pack, TAB_TO_ROLL, &q, &v, &clamp, err, sizeof(err)) != 0);
+    q.pa_ft = 4000; q.oat_c = 20;
+    CHECK(acp_lookup(&pack, TAB_LDG_50FT, &q, &v, &clamp, err, sizeof(err)) == 0);
+    CHECK(near(v, gross == 1800 ? 1141 : 1278, 0.001));
+    q.pa_ft = 5000; q.oat_c = 5; q.power_pct = gross == 1800 ? 75 : 66;
+    CHECK(acp_lookup(&pack, TAB_CRUISE_KTAS, &q, &v, &clamp, err, sizeof(err)) == 0);
+    CHECK(near(v, gross == 1800 ? 128 : 127, 0.001));
+    CHECK(acp_lookup(&pack, TAB_CRUISE_GPH, &q, &v, &clamp, err, sizeof(err)) == 0);
+    CHECK(near(v, gross == 1800 ? 9.6 : 9.7, 0.001));
+    q.oat_c = 15;
+    CHECK(acp_lookup(&pack, TAB_CRUISE_KTAS, &q, &v, &clamp, err, sizeof(err)) != 0);
+    memset(&plan, 0, sizeof(plan));
+    plan.pa_ft = 5000; plan.oat_c = 5; plan.power_pct = gross == 1800 ? 75 : 66;
+    CHECK(av_plan_compute(&plan, &pack, &out, err, sizeof(err)) == 0);
+    plan.pa_ft = 10000; plan.oat_c = -5;
+    CHECK(av_plan_compute(&plan, &pack, &out, err, sizeof(err)) != 0);
+}
+
+static void test_n198jj(const char *path) {
+    uint32_t len = 0;
+    uint8_t *bytes = read_all(path, &len);
+    acp_pack p;
+    acp_query q;
+    av_wb_in in;
+    av_wb_out wb;
+    char err[80];
+    double v;
+    int clamp;
+    CHECK(bytes != NULL);
+    if (!bytes) return;
+    CHECK(acp_parse(&p, bytes, len, err, sizeof(err)) == 0);
+    free(bytes);
+    CHECK(strcmp(p.ident, "N198JJ") == 0);
+    CHECK(!(p.flags & ACP_FLAG_TYPE_REFERENCE));
+    CHECK(!(p.flags & ACP_FLAG_PILOT_CHECKED));
+    CHECK(p.flags & ACP_FLAG_STRICT_PERFORMANCE);
+    CHECK(p.flags & ACP_FLAG_FULL_OIL_BASE);
+    CHECK(p.n_tabs == 8);
+    CHECK(acp_limit(&p, LIM_EMPTY_LB, &v) && v == 1340);
+    CHECK(acp_limit(&p, LIM_EMPTY_ARM_IN, &v) && near(v, 11.8, 0.001));
+    memset(&q, 0, sizeof(q));
+    q.has_pa = q.has_oat = q.has_weight = q.has_power = 1;
+    q.pa_ft = 2000; q.oat_c = 20; q.weight_lb = 1950;
+    CHECK(acp_lookup(&p, TAB_TO_ROLL, &q, &v, &clamp, err, sizeof(err)) == 0);
+    CHECK(v == 678); /* POH 4-3, 1950 lb, not the 1800 lb generic chart. */
+    CHECK(acp_lookup(&p, TAB_LDG_50FT, &q, &v, &clamp, err, sizeof(err)) == 0);
+    CHECK(v == 1178);
+    q.pa_ft = 1000; q.oat_c = 0;
+    CHECK(acp_lookup(&p, TAB_TO_50FT, &q, &v, &clamp, err, sizeof(err)) == 0);
+    CHECK(v == 1016); /* Preserve the possible source typo, as printed. */
+    q.weight_lb = 1800;
+    CHECK(acp_lookup(&p, TAB_TO_ROLL, &q, &v, &clamp, err, sizeof(err)) != 0);
+    q.weight_lb = 1950; q.pa_ft = 7000;
+    CHECK(acp_lookup(&p, TAB_TO_ROLL, &q, &v, &clamp, err, sizeof(err)) != 0);
+    q.pa_ft = 4000; q.oat_c = 7;
+    CHECK(acp_lookup(&p, TAB_CLIMB_FPM, &q, &v, &clamp, err, sizeof(err)) == 0);
+    CHECK(v == 940);
+    q.oat_c = 20;
+    CHECK(acp_lookup(&p, TAB_CLIMB_FPM, &q, &v, &clamp, err, sizeof(err)) != 0);
+    q.pa_ft = 5000; q.oat_c = 5; q.power_pct = 75;
+    CHECK(acp_lookup(&p, TAB_CRUISE_KTAS, &q, &v, &clamp, err, sizeof(err)) == 0);
+    CHECK(v == 128);
+    CHECK(acp_lookup(&p, TAB_CRUISE_GPH, &q, &v, &clamp, err, sizeof(err)) == 0);
+    CHECK(near(v, 9.6, .001));
+    memset(&in, 0, sizeof(in));
+    CHECK(av_weight_balance(&p, &in, &wb, err, sizeof(err)) == 0);
+    CHECK(wb.weight_lb == 1340 && near(wb.cg_in, 11.8, .001));
+    CHECK(near(wb.cg_forward_in, 11.5, .001));
+    in.pilot_lb = 180; in.pilot_arm_in = 15.9;
+    in.passenger_lb = 160; in.passenger_arm_in = 44.7;
+    in.fuel_gal = 20;
+    CHECK(av_weight_balance(&p, &in, &wb, err, sizeof(err)) == 0);
+    CHECK(wb.weight_lb == 1800);
+    CHECK(near(wb.moment_lb_in, 28946, .001));
+    CHECK(near(wb.cg_forward_in, 13.5, .001));
+    CHECK(near(wb.cg_in, 28946.0 / 1800, .0001));
+    CHECK(!wb.over_weight && !wb.outside_cg && wb.acro_load_ok);
+    in.bag_lb = 1; in.bag_arm_in = 70;
+    CHECK(av_weight_balance(&p, &in, &wb, err, sizeof(err)) == 0);
+    CHECK(!wb.over_weight && !wb.acro_load_ok);
+    in.bag_lb = 0; in.passenger_lb = 310;
+    CHECK(av_weight_balance(&p, &in, &wb, err, sizeof(err)) == 0);
+    CHECK(wb.weight_lb == 1950 && !wb.over_weight && !wb.acro_load_ok);
+    CHECK(near(wb.cg_forward_in, 14.7, .001));
+    in.passenger_lb = 311;
+    CHECK(av_weight_balance(&p, &in, &wb, err, sizeof(err)) == 0);
+    CHECK(wb.over_weight && !wb.acro_load_ok);
+    /* A forward-CG loading must fail the sloped limit, not use 11.5 everywhere. */
+    in.passenger_lb = 0; in.pilot_lb = 460; in.pilot_arm_in = 12;
+    in.fuel_gal = 0;
+    CHECK(av_weight_balance(&p, &in, &wb, err, sizeof(err)) == 0);
+    CHECK(wb.weight_lb == 1800 && wb.outside_cg && !wb.acro_load_ok);
+    in.fuel_gal = 40.1;
+    CHECK(av_weight_balance(&p, &in, &wb, err, sizeof(err)) != 0);
+    in.fuel_gal = 0; in.bag_lb = 101;
+    CHECK(av_weight_balance(&p, &in, &wb, err, sizeof(err)) != 0);
+    in.bag_lb = 0; in.passenger_lb = -1;
+    CHECK(av_weight_balance(&p, &in, &wb, err, sizeof(err)) != 0);
+}
+
 int main(int argc, char **argv) {
     const char *path = argc > 1 ? argv[1] : "aircraft/avex_demo.acp";
     uint8_t *vol;
@@ -494,6 +625,10 @@ int main(int argc, char **argv) {
 
     test_e6b();
     test_pack(path);
+    for (int i = 2; i < argc; i++) {
+        if (strstr(argv[i], "N198JJ")) test_n198jj(argv[i]);
+        else test_reference(argv[i]);
+    }
     vol = build_fat16(&sectors);
     CHECK(vol != NULL);
     CHECK(TOTAL == 4151);

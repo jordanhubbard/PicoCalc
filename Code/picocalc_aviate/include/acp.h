@@ -8,7 +8,7 @@
  *
  * The RP2040 keeps aircraft data in a few kilobytes, not a PDF. Every number
  * is an int16. Weights are whole pounds (max 32767). Speeds are whole knots.
- * Fuel, arms, and fuel flow keep one decimal (stored x10). Fuel density, if
+ * Fuel, arms, CG-table values and fuel flow keep one decimal (stored x10). Fuel density, if
  * present, is stored x100. Tables are at most 8 by 6 because that is what a
  * 40-column screen and a few kilobytes of pack storage can show honestly.
  *
@@ -21,6 +21,9 @@
  *   u8 note_len, note bytes (ASCII, 80 max)
  *   crc16/ccitt-false of everything before the crc
  *
+ * Flags additionally distinguish a generic type reference from a registration,
+ * KCAS limit speeds, and ISA-only cruise. Type references require chart gross
+ * weight for fixed-weight distance tables and reject out-of-axis lookups.
  * The device always treats a pack as something to check against the AFM/POH.
  * ACP_FLAG_PILOT_CHECKED only changes the banner wording.
  */
@@ -35,11 +38,17 @@
 #define ACP_MAX_TABLES 8
 #define ACP_MAX_ROWS 8
 #define ACP_MAX_COLS 6
-#define ACP_LIM_SLOTS 20
+#define ACP_LIM_SLOTS 25
 #define ACP_NOTE_MAX 80
 
 #define ACP_FLAG_NOT_FOR_FLIGHT 0x0001u
 #define ACP_FLAG_PILOT_CHECKED 0x0002u
+#define ACP_FLAG_TYPE_REFERENCE 0x0004u
+#define ACP_FLAG_SPEEDS_CAS 0x0008u
+#define ACP_FLAG_CRUISE_ISA 0x0010u
+#define ACP_FLAG_STRICT_PERFORMANCE 0x0020u
+#define ACP_FLAG_CLIMB_ISA 0x0040u
+#define ACP_FLAG_FULL_OIL_BASE 0x0080u
 
 enum {
     LIM_VNE = 1,
@@ -60,7 +69,12 @@ enum {
     LIM_CEILING_FT = 16,
     LIM_CG_FWD_IN = 17,
     LIM_CG_AFT_IN = 18,
-    LIM_FUEL_PPG = 19
+    LIM_FUEL_PPG = 19,
+    LIM_MAX_ACRO_LB = 20,
+    LIM_PILOT_ARM_IN = 21,
+    LIM_PASSENGER_ARM_IN = 22,
+    LIM_BAG_ARM_IN = 23,
+    LIM_MAX_BAG_LB = 24
 };
 
 enum {
@@ -76,7 +90,8 @@ enum {
     VAL_FPM = 2,
     VAL_KT = 3,
     VAL_GPH = 4,
-    VAL_GAL = 5
+    VAL_GAL = 5,
+    VAL_INCHES = 6
 };
 
 enum {
@@ -86,7 +101,8 @@ enum {
     TAB_LDG_50FT = 4,
     TAB_CLIMB_FPM = 5,
     TAB_CRUISE_KTAS = 6,
-    TAB_CRUISE_GPH = 7
+    TAB_CRUISE_GPH = 7,
+    TAB_CG_FORWARD_IN = 8
 };
 
 typedef struct {
